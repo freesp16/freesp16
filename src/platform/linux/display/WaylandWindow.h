@@ -110,15 +110,15 @@ base::Result<std::unique_ptr<hal::RenderSurface>> makeWaylandEglSurface(WaylandW
 class WaylandDisplay final : public hal::Display
 {
 public:
-    WaylandDisplay(WaylandWindow& window, int scale) : window_(window), scale_(scale) {}
+    WaylandDisplay(WaylandWindow& window, double scale) : window_(window), scale_(scale) {}
     hal::DisplayMode mode() const noexcept override
     {
-        return {window_.size(), 60.0, static_cast<double>(scale_)};
+        return {window_.size(), 60.0, scale_};
     }
     base::Result<std::unique_ptr<hal::RenderSurface>> createSurface(hal::RenderBackend backend) override;
 
 private:
     WaylandWindow& window_;
-    int scale_;
+    double scale_;
 };
 } // namespace platform::linux_desktop

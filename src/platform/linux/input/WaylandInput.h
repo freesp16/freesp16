@@ -112,7 +112,7 @@ int keyCodeForEvdevKey(const std::string& layout, std::uint32_t evdevKey);
 class WaylandInput final : public WaylandSeatClient
 {
 public:
-    WaylandInput(int scale, shared::QueuedPanel& panel, shared::QueuedTouch& touch);
+    WaylandInput(double scale, shared::QueuedPanel& panel, shared::QueuedTouch& touch);
     ~WaylandInput() override;
     WaylandInput(const WaylandInput&) = delete;
     WaylandInput& operator= (const WaylandInput&) = delete;

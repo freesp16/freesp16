@@ -7,6 +7,7 @@
 #include "platform/shared/system/BasicStorage.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace platform::linux_desktop
@@ -20,11 +21,24 @@ constexpr hal::BoardProfile kBoard {
     hal::bit(hal::InputPort::LineIn), false};
 
 constexpr int kLogicalWidth = 800, kLogicalHeight = 480;
+// Window pixels per logical point. The GUI draws its 1280 × 768 canvas pixel for pixel at a scale with an offline
+// glyph atlas (resources/atlas: 0.625 and 1) and letterboxes it in a larger window, so the window is one of those
+// canvas sizes: 800 × 480 or 1280 × 768.
+constexpr double kWindowScales[] = {1.0, 1.6};
+
+int windowPixels(int logical, double scale) { return static_cast<int>(std::lround(logical * scale)); }
+
+std::string scaleText(double scale)
+{
+    char text[16];
+    std::snprintf(text, sizeof text, "%g", scale);
+    return text;
+}
 } // namespace
 
 hal::DisplayMode X11Display::mode() const noexcept
 {
-    return {window_.size(), 60.0, static_cast<double>(scale_)};
+    return {window_.size(), 60.0, scale_};
 }
 
 base::Result<std::unique_ptr<hal::RenderSurface>> X11Display::createSurface(hal::RenderBackend backend)
@@ -75,15 +89,15 @@ void LinuxPlatform::openWindow()
 #endif
     if (! screen)
         screen = shared::linux_x11::x11ScreenSize(sw, sh);
-    int scale = shared::settingInt(settings_, "window_scale", 0);
-    if (scale <= 0)
-    {
-        scale = 1;
-        if (screen)
-            while (scale < 3 && kLogicalWidth * (scale + 1) <= sw * 9 / 10 &&
-                   kLogicalHeight * (scale + 1) <= sh * 85 / 100)
-                ++scale;
-    }
+    // window_scale picks the nearest window size (an older integer 2 or 3 = the full canvas); by default the largest
+    // that fits the screen.
+    const double asked = shared::settingDouble(settings_, "window_scale", 0);
+    double scale = kWindowScales[0];
+    for (const double s : kWindowScales)
+        if (asked > 0 ? std::abs(s - asked) < std::abs(scale - asked)
+                      : screen && windowPixels(kLogicalWidth, s) <= sw * 9 / 10 &&
+                            windowPixels(kLogicalHeight, s) <= sh * 85 / 100)
+            scale = s;
     std::string waylandNote; // why Wayland was not used, when it was asked for
 #if APP_LINUX_WAYLAND
     if (wayland)
@@ -98,12 +112,12 @@ void LinuxPlatform::openWindow()
         windowNote_ = x11 ? windowNote_ + "; " + waylandNote : waylandNote + "; " + windowNote_;
 }
 
-bool LinuxPlatform::openX11(int scale)
+bool LinuxPlatform::openX11(double scale)
 {
     shared::linux_x11::X11WindowOptions o;
     o.managed = true;
-    o.width = kLogicalWidth * scale;
-    o.height = kLogicalHeight * scale;
+    o.width = windowPixels(kLogicalWidth, scale);
+    o.height = windowPixels(kLogicalHeight, scale);
     o.title = "freesp16";
     auto w = shared::linux_x11::X11Window::open(o);
     if (! w)
@@ -117,16 +131,16 @@ bool LinuxPlatform::openX11(int scale)
     input_ = std::make_unique<X11Input>(*window_, scale_, panel_, touch_);
     input_->keyMap().setResolver(&keys_);
     windowNote_ = "X11 window " + std::to_string(o.width) + "x" + std::to_string(o.height) + " (scale " +
-                  std::to_string(scale_) + ")";
+                  scaleText(scale_) + ")";
     return true;
 }
 
 #if APP_LINUX_WAYLAND
-bool LinuxPlatform::openWayland(int scale, bool forced)
+bool LinuxPlatform::openWayland(double scale, bool forced)
 {
     WaylandWindowOptions o;
-    o.width = kLogicalWidth * scale;
-    o.height = kLogicalHeight * scale;
+    o.width = windowPixels(kLogicalWidth, scale);
+    o.height = windowPixels(kLogicalHeight, scale);
     o.title = "freesp16";
     auto input = std::make_unique<WaylandInput>(scale, panel_, touch_);
     auto w = WaylandWindow::open(o, input.get());
@@ -146,7 +160,7 @@ bool LinuxPlatform::openWayland(int scale, bool forced)
     scale_ = scale;
     display_ = std::make_unique<WaylandDisplay>(*wlWindow_, scale_);
     windowNote_ = "Wayland window " + std::to_string(o.width) + "x" + std::to_string(o.height) + " (scale " +
-                  std::to_string(scale_);
+                  scaleText(scale_);
     if (const auto logical = wlWindow_->logicalSize(); wlWindow_->fractionalScale() != 1.0)
     {
         char text[64];

@@ -26,7 +26,7 @@ namespace platform::linux_desktop
 class X11Input
 {
 public:
-    X11Input(shared::linux_x11::X11Window& window, int scale, shared::QueuedPanel& panel, shared::QueuedTouch& touch);
+    X11Input(shared::linux_x11::X11Window& window, double scale, shared::QueuedPanel& panel, shared::QueuedTouch& touch);
     // False when the window was closed.
     bool pump();
     KeyMap& keyMap() noexcept { return keyMap_; }
@@ -38,7 +38,7 @@ private:
     void touchEvent(int type, std::int64_t id, double x, double y, std::int64_t t);
 
     shared::linux_x11::X11Window& window_;
-    int scale_;
+    double scale_; // window pixels per 800 × 480 point
     shared::QueuedPanel& panel_;
     shared::QueuedTouch& touch_;
     KeyMap keyMap_;

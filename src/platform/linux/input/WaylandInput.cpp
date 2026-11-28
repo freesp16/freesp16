@@ -57,8 +57,8 @@ int keyCodeForEvdevKey(const std::string& layout, std::uint32_t evdevKey)
 
 struct WaylandInput::Impl
 {
-    Impl(int s, shared::QueuedPanel& p, shared::QueuedTouch& t)
-        : scale(s < 1 ? 1 : s), toScreen(1.0 / scale), panel(p), touch(t)
+    Impl(double s, shared::QueuedPanel& p, shared::QueuedTouch& t)
+        : scale(s < 1 ? 1.0 : s), toScreen(1.0 / scale), panel(p), touch(t)
     {
         events.reserve(64);
         xkb = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
@@ -188,7 +188,7 @@ struct WaylandInput::Impl
         events.clear();
     }
 
-    int scale;
+    double scale; // buffer pixels per 800 × 480 point
     double toScreen; // surface units (logical) → the 800 × 480 screen: buffer / scale / logical size
     shared::QueuedPanel& panel;
     shared::QueuedTouch& touch;
@@ -442,7 +442,7 @@ void onCapabilities(void* data, wl_seat* seat, std::uint32_t caps)
 void onSeatName(void*, wl_seat*, const char*) {}
 } // namespace
 
-WaylandInput::WaylandInput(int scale, shared::QueuedPanel& panel, shared::QueuedTouch& touch)
+WaylandInput::WaylandInput(double scale, shared::QueuedPanel& panel, shared::QueuedTouch& touch)
     : impl_(std::make_unique<Impl>(scale, panel, touch))
 {
 }

@@ -7,7 +7,8 @@
 // or GLES2 surface). Still to come (P7L): the multi-device hybrid wiring, the virtual panel.
 //
 // Settings: display=none (no window) | x11 | wayland (default: wayland when WAYLAND_DISPLAY is set),
-// window_scale=<n> (default: the largest that fits the screen, ≤ 3), data_dir=<dir> (default XDG data),
+// window_scale=1|1.6 (window pixels per 800 × 480 point; default: the largest that fits the screen), data_dir=<dir>
+// (default XDG data),
 // network_interface=<name> (PRO DJ LINK's interface first), realtime=off, rtkit=0, thread_map=…,
 // dbus_library=<path>|off, logind=0 (no shutdown inhibitor), and the JACK settings of LinuxAudioSystem.
 #pragma once
@@ -37,13 +38,13 @@ namespace platform::linux_desktop
 class X11Display final : public hal::Display
 {
 public:
-    X11Display(shared::linux_x11::X11Window& window, int scale) : window_(window), scale_(scale) {}
+    X11Display(shared::linux_x11::X11Window& window, double scale) : window_(window), scale_(scale) {}
     hal::DisplayMode mode() const noexcept override;
     base::Result<std::unique_ptr<hal::RenderSurface>> createSurface(hal::RenderBackend backend) override;
 
 private:
     shared::linux_x11::X11Window& window_;
-    int scale_;
+    double scale_;
 };
 
 class LinuxPlatform final : public hal::Platform
@@ -84,9 +85,9 @@ public:
     }
 
 private:
-    bool openX11(int scale);
+    bool openX11(double scale);
 #if APP_LINUX_WAYLAND
-    bool openWayland(int scale, bool forced);
+    bool openWayland(double scale, bool forced);
 #endif
 
     hal::PlatformSettings settings_;
@@ -113,6 +114,6 @@ private:
     std::unique_ptr<WaylandInput> wlInput_;
 #endif
     std::string windowNote_;
-    int scale_ = 1;
+    double scale_ = 1;
 };
 } // namespace platform::linux_desktop

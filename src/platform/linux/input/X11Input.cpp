@@ -9,9 +9,9 @@
 
 namespace platform::linux_desktop
 {
-X11Input::X11Input(shared::linux_x11::X11Window& window, int scale, shared::QueuedPanel& panel,
+X11Input::X11Input(shared::linux_x11::X11Window& window, double scale, shared::QueuedPanel& panel,
                    shared::QueuedTouch& touch)
-    : window_(window), scale_(scale < 1 ? 1 : scale), panel_(panel), touch_(touch)
+    : window_(window), scale_(scale < 1 ? 1.0 : scale), panel_(panel), touch_(touch)
 {
     events_.reserve(64);
     auto* dpy = static_cast<Display*>(window_.nativeDisplay());
@@ -34,7 +34,7 @@ X11Input::X11Input(shared::linux_x11::X11Window& window, int scale, shared::Queu
 
 void X11Input::touchEvent(int type, std::int64_t id, double x, double y, std::int64_t t)
 {
-    const int lx = static_cast<int>(x) / scale_, ly = static_cast<int>(y) / scale_;
+    const int lx = static_cast<int>(x / scale_), ly = static_cast<int>(y / scale_);
     if (type == XI_TouchBegin)
     {
         if (! finger_.begin(id))
@@ -127,8 +127,8 @@ bool X11Input::pump()
                 if (down == touching_)
                     break;
                 touching_ = down;
-                lastX_ = ev.xbutton.x / scale_;
-                lastY_ = ev.xbutton.y / scale_;
+                lastX_ = static_cast<int>(ev.xbutton.x / scale_);
+                lastY_ = static_cast<int>(ev.xbutton.y / scale_);
                 touch_.inject({down ? hal::TouchEvent::Kind::Down : hal::TouchEvent::Kind::Up, lastX_, lastY_, 0, t});
             }
             else if (ev.type == ButtonPress && (ev.xbutton.button == Button4 || ev.xbutton.button == Button5))
@@ -145,7 +145,7 @@ bool X11Input::pump()
         {
             if (! touching_)
                 break;
-            const int x = ev.xmotion.x / scale_, y = ev.xmotion.y / scale_;
+            const int x = static_cast<int>(ev.xmotion.x / scale_), y = static_cast<int>(ev.xmotion.y / scale_);
             if (x == lastX_ && y == lastY_)
                 break;
             lastX_ = x;
