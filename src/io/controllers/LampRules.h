@@ -7,7 +7,8 @@
 // Device-independent and allocation-free; resolve() is a few multiplies per lamp.
 //
 // The pads follow one brightness ladder in every pad mode (padLamp, our design over UI-151/152):
-//   off      the track is muted, soloed or not (SLICE: also a pad without a slice)
+//   off      the track is muted, soloed or not (SLICE: also a pad without a slice); MUTE LED BRIGHTNESS can light a
+//            muted pad instead, at one of kMutedPadLevels
 //   faint    the track is silent because another track is soloed (the smallest light that still shows)
 //   dim      the track is neither muted nor silenced and not selected, empty or not (SLICE: a slice; SCALE: a note
 //            that is not a root)
@@ -60,6 +61,16 @@ inline constexpr std::uint8_t kDimLevel = 90;                   // "dim" ≈ 35 
 // panel's 74 RGB steps and stays ≥ 1 step at the lowest brightness preference (PanelCodec never rounds a lit channel
 // down to 0).
 inline constexpr std::uint8_t kFaintLevel = 6;
+// MUTE LED BRIGHTNESS (`lamps.mutedBrightness`, ours): a muted pad's level, OFF (the default), FAINT, LOW, MEDIUM or
+// HIGH. Each step doubles the one before, so the steps look even, and HIGH stays near half of kDimLevel, so a muted pad
+// never looks like an audible one.
+inline constexpr std::array<std::uint8_t, 5> kMutedPadLevels{0, kFaintLevel, 12, 24, 48};
+constexpr std::uint8_t mutedPadLevel(int setting) noexcept // the preference's index → the level (out of range: OFF)
+{
+    return setting > 0 && setting < static_cast<int>(kMutedPadLevels.size())
+               ? kMutedPadLevels[static_cast<std::size_t>(setting)]
+               : std::uint8_t{0};
+}
 
 // The level of a lamp state at `nowMs` (UI-150), scaled by the brightness preference (UI-159). Flash fades from full
 // white to its settle state over kFlashMs on an ease-out curve (most of the light is gone after a quarter of it, so
@@ -117,6 +128,7 @@ struct PadLamp
     bool root = true;         // SCALE mode: a root note
     bool soloed = false;      // the track is soloed
     bool anySolo = false;     // some track of the scene is soloed (the others are silent)
+    std::uint8_t mutedLevel = 0; // a muted pad's level (mutedPadLevel of MUTE LED BRIGHTNESS); 0 = off
 };
 inline constexpr std::uint8_t kPulseSelectedLevel = 170; // a selected soloed pad breathes near full (ours)
 LampState padLamp(PadMode, const PadLamp&) noexcept;

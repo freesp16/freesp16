@@ -131,7 +131,7 @@ def utility_rows():
     rows += ["midiPorts"]  # LINK SETTING: disabled until SYNC SOURCE offers LINK (P2)
     rows += ["padVelocity", "padCurve", "padThreshold", "padSensitivity", "padModeSelectResponse",
              "metronomeMonitor",
-             "metronomeVolume", "countIn", "brightness", "audioDevice", "outputMap"]
+             "metronomeVolume", "countIn", "brightness", "mutedBrightness", "audioDevice", "outputMap"]
     if ctrl:
         rows += ["controllers"] + ([] if DEVICE else ["keyboardMap"])
     rows += ["sceneBpm", "resume", "autosave", "theme", "uiScale", "envAutoZoom", "showCpu", "patternSwitch", "songEnd",

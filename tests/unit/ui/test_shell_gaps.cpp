@@ -455,6 +455,15 @@ TEST_CASE("shell.gaps: the lamp model lights what the screen shows (UI-150, UID-
     CHECK(io::resolve(lamps(io::pad(5)), g.now).level > 0);
     CHECK(lamps(io::pad(1)).mode == io::LampMode::Faint);
     st.tracks[4].soloed = false;
+    st.tracks[0].muted = true; // a muted pad: dark, or at MUTE LED BRIGHTNESS's level (UiState::mutedPadLevel)
+    g.frame(16);
+    CHECK(lamps(io::pad(1)).mode == io::LampMode::Off);
+    st.mutedPadLevel = io::mutedPadLevel(4); // HIGH
+    g.frame(16);
+    CHECK(lamps(io::pad(1)).mode == io::LampMode::Level);
+    CHECK(io::resolve(lamps(io::pad(1)), g.now).level == io::mutedPadLevel(4));
+    st.mutedPadLevel = 0;
+    st.tracks[0].muted = false;
     st.playing = true;
     g.send(Kind::Press, io::step(3), 100);
     g.frame(16);

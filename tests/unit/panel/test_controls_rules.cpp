@@ -318,3 +318,57 @@ TEST_CASE("controls lamp rules: one pad ladder in every pad mode (UI-151, 152)")
     n.muted = true;                                              // the selected track muted: every note off
     CHECK(io::padLamp(PadMode::Scale, n).mode == LampMode::Off); // SCALE, selected track muted: dark
 }
+
+// MUTE LED BRIGHTNESS (lamps.mutedBrightness): OFF keeps a muted pad dark; the other settings light it steadily in its
+// track colour at one level, in every mode that shows the track, selected or soloed or hit; PAD/BUTTON BRIGHTNESS
+// scales it like any lamp and never puts it out.
+TEST_CASE("controls lamp rules: MUTE LED BRIGHTNESS lights a muted pad at its own level")
+{
+    using io::LampMode;
+    using io::PadMode;
+    REQUIRE(io::kMutedPadLevels.size() == 5); // OFF, FAINT, LOW, MEDIUM, HIGH
+    CHECK(io::mutedPadLevel(0) == 0);
+    CHECK(io::mutedPadLevel(1) == io::kFaintLevel); // FAINT: the light a solo elsewhere leaves
+    CHECK(io::mutedPadLevel(-1) == 0);              // out of range: OFF
+    CHECK(io::mutedPadLevel(5) == 0);
+    for (std::size_t i = 1; i < io::kMutedPadLevels.size(); ++i)
+        CHECK(io::kMutedPadLevels[i] > io::kMutedPadLevels[i - 1]); // each step brighter
+    CHECK(io::kMutedPadLevels.back() < io::kDimLevel);              // HIGH: still dimmer than an audible pad
+    for (const auto mode :
+         {PadMode::None, PadMode::Track, PadMode::Mute, PadMode::Solo, PadMode::Slice, PadMode::Scale})
+        for (int setting = 1; setting <= 4; ++setting)
+        {
+            CAPTURE(static_cast<int>(mode), setting);
+            const auto level = io::mutedPadLevel(setting);
+            io::PadLamp p{true, 0x30A0FF};
+            p.muted = true;
+            p.mutedLevel = level;
+            const auto lamp = io::padLamp(mode, p);
+            CHECK(lamp.mode == (setting == 1 ? LampMode::Faint : LampMode::Level));
+            CHECK(lamp.rgb == 0x30A0FF); // the track colour
+            CHECK(io::resolve(lamp, 0).level == level);
+            p.selected = true; // selected, soloed, hit, empty: the same steady light (no full, breath or flash)
+            p.soloed = p.anySolo = true;
+            p.lastHitMs = 0;
+            CHECK(io::padLamp(mode, p).mode == lamp.mode);
+            CHECK(io::resolve(io::padLamp(mode, p), 0).level == level);
+            CHECK(io::resolve(io::padLamp(mode, p), 0.5 * io::kPulseMs).level == level);
+            p.hasContent = false;
+            CHECK(io::resolve(io::padLamp(mode, p), 0).level == level);
+            const auto dimmest = io::resolve(lamp, 0, io::LampBrightness::Dimmed3).level; // PAD/BUTTON BRIGHTNESS
+            CHECK(dimmest > 0);
+            CHECK(dimmest <= level);
+            p.mutedLevel = 0; // OFF: dark again
+            CHECK(io::padLamp(mode, p).mode == LampMode::Off);
+        }
+    io::PadLamp s{true, 0x30A0FF}; // SLICE: a pad without a slice stays dark whatever the setting
+    s.muted = true;
+    s.mutedLevel = io::mutedPadLevel(4);
+    s.inSlices = false;
+    CHECK(io::padLamp(PadMode::Slice, s).mode == LampMode::Off);
+    io::PadLamp u{true, 0x30A0FF}; // an unmuted pad ignores it
+    u.mutedLevel = io::mutedPadLevel(4);
+    CHECK(io::padLamp(PadMode::Track, u).mode == LampMode::Dim);
+    u.anySolo = true; // silenced by a solo elsewhere: still faint, not the mute level
+    CHECK(io::padLamp(PadMode::Track, u).mode == LampMode::Faint);
+}

@@ -95,6 +95,9 @@ APP_REGISTER_SETTINGS((SettingsRowEntry {"utility", "machine", 90,
 APP_REGISTER_SETTINGS((SettingsRowEntry {"utility", "machine", 100, {kValue, "COUNT IN", "transport.preCount"}}))
 APP_REGISTER_SETTINGS((SettingsRowEntry {"utility", "machine", 110,
                                          {kValue, "PAD/BUTTON BRIGHTNESS", "lamps.brightness"}}))
+// Ours, beside the reference's brightness row: how bright a muted pad stays (OFF = dark, the default).
+APP_REGISTER_SETTINGS((SettingsRowEntry{
+    "utility", "machine", 115, {kValue, "MUTE LED BRIGHTNESS", "lamps.mutedBrightness"}}))
 // Sixteen rows, appended (UID-220).
 APP_REGISTER_SETTINGS((SettingsRowEntry {"utility", "machine", 120,
                                          {kAction, "AUDIO DEVICE", {}, "utility.audioDevice", "audio.device"}}))

@@ -26,6 +26,7 @@ void LampModel::update(const UiState& s, double nowMs, PadColourFn padColour, co
         pad.lastHitMs = tr.lastHitMs > -1e8 ? tr.lastHitMs : -1e12; // never hit: steady colour, no flash
         pad.selected = t == s.selectedTrack;
         pad.muted = tr.muted;
+        pad.mutedLevel = s.mutedPadLevel;
         pad.soloed = tr.soloed;
         pad.anySolo = anySolo;
         frame_[io::pad(t)] = io::padLamp(io::PadMode::None, pad);

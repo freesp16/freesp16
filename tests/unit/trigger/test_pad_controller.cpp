@@ -354,6 +354,17 @@ TEST_CASE("trigger.pads: lamps show colour, flash, muted pads off and mode keys 
     CHECK(lamps.lamps[io::Control::PadModeMute].second == 255);
     CHECK(lamps.lamps[io::pad(2)].second == 0); // muted = switched off (track 2's pad dark)
     CHECK(lamps.lamps[io::pad(1)].second > 0);
+    // MUTE LED BRIGHTNESS: the muted pad at the level the app sets, in the track colour; OFF puts it out again.
+    const auto unmutedRgb = lamps.lamps[io::pad(3)].first;
+    p.setMutedLampLevel(io::mutedPadLevel(3)); // MEDIUM
+    p.paintLamps(lamps, 3600.0, meters);
+    CHECK(lamps.lamps[io::pad(2)].second == io::mutedPadLevel(3));
+    CHECK(lamps.lamps[io::pad(2)].first != 0);
+    CHECK(lamps.lamps[io::pad(3)].first == unmutedRgb); // the unmuted pads as before
+    CHECK(lamps.lamps[io::pad(3)].second == io::kDimLevel);
+    p.setMutedLampLevel(0);
+    p.paintLamps(lamps, 3700.0, meters);
+    CHECK(lamps.lamps[io::pad(2)].second == 0);
 }
 
 TEST_CASE("trigger.pads: MUTE held + pad toggles SOLO, SHIFT mutes the others, the release restores the mode",

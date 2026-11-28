@@ -131,6 +131,7 @@ TEST_CASE("m6.utility: every row of utility.md §Rows is present in 1.60 order w
         {"METRONOME VOLUME", "100", K::Value},
         {"COUNT IN", "OFF", K::Value},
         {"PAD/BUTTON BRIGHTNESS", "NORMAL", K::Value},
+        {"MUTE LED BRIGHTNESS", "OFF", K::Value}, // ours, beside it: a muted pad dark by default
         {"AUDIO DEVICE", nullptr, K::Action},
         {"OUTPUT CHANNEL MAP", nullptr, K::Action},
         {"CONTROLLERS", nullptr, K::Action},

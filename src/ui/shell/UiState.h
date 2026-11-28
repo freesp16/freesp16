@@ -70,6 +70,7 @@ struct UiState
     float masterGain = 1.0f;
     std::array<TrackSummary, 16> tracks{};
     bool dark = true;          // UID-051 (SET preference), default dark
+    std::uint8_t mutedPadLevel = 0; // MUTE LED BRIGHTNESS (io::mutedPadLevel): a muted pad's lamp level, 0 = off
     bool reduceMotion = false; // UID-066
     // The SCENE | PATTERN context item is greyed (UI-206): set by the body each frame while switching is
     // blocked (SAMPLING/EDIT open, SMP-008; the song plays, ARR-007); the shell clears it on every screen entry.

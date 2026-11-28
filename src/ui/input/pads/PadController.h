@@ -20,12 +20,12 @@
 // for every release (no source pushes releases; GATE tracks need them, TRK-011).
 //
 // Lamps (paintLamps, PAD-003 / UI-151/152): one ladder in every pad mode, PLAY included (io::padLamp), in the track
-// colour (`track.padColor`): dark = muted, faint = silenced by another track's solo, dim = the others, empty ones
-// included, full = the selected track (SCALE: a root note), a soloed track breathes, and a hit — a pad press at once,
-// or any trigger the engine reports (observeHits: sequencer steps, MIDI, retrigger, repeat) — flashes white and eases
-// back within 1 s (an empty track's pad does not, in PLAY, TRACK and MUTE). SLICE / SCALE pads flash on their own
-// presses (the engine reports hits per track, not per slice or note). The mode keys white while on; MUTE held: the MUTE
-// key blinks fast. At most 60 lamp frames per second.
+// colour (`track.padColor`): dark = muted (MUTE LED BRIGHTNESS can light it at a steady level), faint = silenced by
+// another track's solo, dim = the others, empty ones included, full = the selected track (SCALE: a root note), a soloed
+// track breathes, and a hit — a pad press at once, or any trigger the engine reports (observeHits: sequencer steps,
+// MIDI, retrigger, repeat) — flashes white and eases back within 1 s (an empty track's pad does not, in PLAY, TRACK and
+// MUTE). SLICE / SCALE pads flash on their own presses (the engine reports hits per track, not per slice or note). The
+// mode keys white while on; MUTE held: the MUTE key blinks fast. At most 60 lamp frames per second.
 #pragma once
 
 #include "core/commands/Command.h"
@@ -90,6 +90,8 @@ public:
         holdMs_ = ms;
         heldMode_ = PadMode::Play;
     }
+    // MUTE LED BRIGHTNESS: a muted pad's lamp level (io::mutedPadLevel; 0 = off, the default).
+    void setMutedLampLevel(std::uint8_t level) noexcept { mutedLevel_ = level; }
     // Once per UI frame: a mode key held for the hold time switches now.
     void tick(double nowMs);
     void paintLamps(io::LampSink&, double nowMs, const engine::MeterFeed&) const;
@@ -127,6 +129,7 @@ private:
     VelocityCurve curve_ = VelocityCurve::Linear;
     int fixed_ = 100;
     double holdMs_ = 0;                 // PAD MODE SELECT RESPONSE (0 = IMMEDIATELY)
+    std::uint8_t mutedLevel_ = 0;       // MUTE LED BRIGHTNESS (0 = a muted pad is off)
     PadMode heldMode_ = PadMode::Play;  // the mode key held under OVER 1sec (Play = none)
     double heldSinceMs_ = -1;           // the first frame that saw it held
     bool muteDown_ = false, soloUsed_ = false; // the MUTE key is held; a pad was used meanwhile

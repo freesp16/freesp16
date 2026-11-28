@@ -160,10 +160,15 @@ LampState padLamp(PadMode mode, const PadLamp& p) noexcept
     if (mode == PadMode::Slice && ! p.inSlices)
         return {};
     // Silent: muted, or another track holds the solo (the engine's audible = unmuted and, when any solo is set,
-    // soloed). No hit flash: the pad does not sound. A muted pad is switched off, soloed or not; a pad silenced only
-    // by another track's solo keeps the smallest light.
-    if (p.muted)
+    // soloed). No hit flash: the pad does not sound. A muted pad is switched off, soloed or not, unless MUTE LED
+    // BRIGHTNESS gives it a steady level (selected or not, no breath); a pad silenced only by another track's solo
+    // keeps the smallest light.
+    if (p.muted && p.mutedLevel == 0)
         return {};
+    if (p.muted && p.mutedLevel <= kFaintLevel) // FAINT: the same light as a pad a solo silences
+        return faint(p.rgb);
+    if (p.muted)
+        return {LampMode::Level, p.rgb, 0, p.mutedLevel};
     if (p.anySolo && ! p.soloed) // silenced by a solo elsewhere: faint
         return faint(p.rgb);
     LampState base;

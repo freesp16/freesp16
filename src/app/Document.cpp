@@ -684,6 +684,7 @@ struct Document::Impl
     void applyLibraryLocations();
     void applyMidiInputs();
     void applyPadPrefs(); // PAD CURVE / THRESHOLD / SENSITIVITY / MODE SELECT RESPONSE
+    void applyLampPrefs(); // MUTE LED BRIGHTNESS
     io::PanelPadPrefs padPrefs {};
     bool padPrefsApplied = false, padModeHold = false;
     void prefsCommand(const std::string& cmd, std::istringstream& in);
@@ -856,6 +857,7 @@ void Document::attach(ui::Root& root)
     impl_->panelKeys.log = [this](const std::string& line) { impl_->log("%s", line.c_str()); };
     if (auto* shell = root.shell()) // THEME (UID-051)
         shell->state().dark = impl_->prefs.get("ui.theme") < 0.5f;
+    impl_->applyLampPrefs(); // the shell's lamp model lights muted pads at MUTE LED BRIGHTNESS too
 }
 
 void Document::startup()
@@ -2176,6 +2178,7 @@ void Document::Impl::loadPreferences(const juce::File& dataDir)
     env.midiPorts = [] { return io::midi::portNames(); }; // MIDI PORTS, SYNC SOURCE
     applyMidiInputs();
     applyPadPrefs();
+    applyLampPrefs();
 }
 
 void Document::Impl::watchPreferences()
@@ -2202,6 +2205,7 @@ void Document::Impl::watchPreferences()
     prefWatch.push_back(prefs.observe("midi.portIn", [this](std::string_view) { applyMidiInputs(); }));
     for (const char* prefix : {"pads.", "prefs.pads."}) // pads.threshold …, prefs.pads.velocityCurve / fixedVelocity
         prefWatch.push_back(prefs.observe(prefix, [this](std::string_view) { applyPadPrefs(); }));
+    prefWatch.push_back(prefs.observe("lamps.mutedBrightness", [this](std::string_view) { applyLampPrefs(); }));
 }
 
 // UTILITY › MACHINE SETTING pad rows: the reference panel's decoder takes PAD CURVE / FIXED VELOCITY /
@@ -2232,6 +2236,17 @@ void Document::Impl::applyPadPrefs()
     pads.setModeSelectHoldMs(overOneSecond ? 1000.0 : 0.0);
     log("PADS curve=%d fixed=%d threshold=%d sensitivity=%d mode_select=%s", p.curve, p.fixedVelocity, p.threshold,
         p.sensitivity, overOneSecond ? "OVER 1sec" : "IMMEDIATELY");
+}
+
+// UTILITY › MACHINE SETTING › MUTE LED BRIGHTNESS: a muted pad's lamp level for the pad controller, which paints the
+// pads, and for the shell's lamp model, which lights them before the controller's first paint. PAD/BUTTON BRIGHTNESS
+// scales it afterwards like every lamp (io::apply).
+void Document::Impl::applyLampPrefs()
+{
+    const auto level = io::mutedPadLevel(static_cast<int>(std::lround(prefs.get("lamps.mutedBrightness"))));
+    pads.setMutedLampLevel(level);
+    if (selection.shell != nullptr)
+        selection.shell->state().mutedPadLevel = level;
 }
 
 // MIDI PORTS › IN (MID-002): the preference midi.portIn#p → the MIDI service's input slots.

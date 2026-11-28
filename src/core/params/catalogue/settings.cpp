@@ -7,6 +7,8 @@
 //                                          io::PadResponse maps 5 → neutral; the consumer is the panel decoder)
 //   pads.modeSelectResponse                PAD-007 / SET-016 IMMEDIATELY / OVER 1sec (the pad-mode logic)
 //   lamps.brightness                       PAD/BUTTON BRIGHTNESS → io::LampBrightness (app/App.cpp io::apply)
+//   lamps.mutedBrightness                  MUTE LED BRIGHTNESS OFF … HIGH → io::mutedPadLevel, a muted pad's lamp
+//                                          (app/Document.cpp: the pad controller and the shell's lamp model)
 //   settings.autosave                      AUTOSAVE OFF / 1 min / 5 min (PRJ-030) → ProjectSession autosave
 //   ui.theme / ui.scale                    THEME (UID-051) → UiState::dark; UI SCALE (UID-253, host windows only)
 //   ui.showCpu                             CPU USAGE OFF / ON → the status row's CPU readout (ui/shell/Shell.cpp)
@@ -26,6 +28,7 @@ namespace
 {
 constexpr std::string_view responseLabels[] = {"IMMEDIATELY", "OVER 1sec"};             // SET-016 (M p.42)
 constexpr std::string_view brightnessLabels[] = {"NORMAL", "DIMMED 1", "DIMMED 2", "DIMMED 3"}; // UI-159
+constexpr std::string_view mutedBrightnessLabels[] = {"OFF", "FAINT", "LOW", "MEDIUM", "HIGH"}; // io::kMutedPadLevels
 constexpr std::string_view autosaveLabels[] = {"OFF", "1 min", "5 min"};                // PRJ-030
 constexpr std::string_view themeLabels[] = {"DARK", "LIGHT"};                           // UID-051
 constexpr std::string_view linkLabels[] = {"START/STOP SYNC OFF", "START/STOP SYNC ON"}; // SYN-014
@@ -63,6 +66,8 @@ void addSettingsParams(ParamRegistry& r)
            .scope = ParamScope::Global});
     r.add(pref("pads.modeSelectResponse", "PAD MODE SELECT RESPONSE", "PADMODE", "PADS", responseLabels, 0));
     r.add(pref("lamps.brightness", "PAD/BUTTON BRIGHTNESS", "BRIGHT", "DISPLAY", brightnessLabels, 0));
+    // A muted pad: OFF (default) or a steady light in the track colour, under PAD/BUTTON BRIGHTNESS like every lamp.
+    r.add(pref("lamps.mutedBrightness", "MUTE LED BRIGHTNESS", "MUTE LED", "DISPLAY", mutedBrightnessLabels, 0));
     // ---- Behaviour / Display ----
     r.add(pref("settings.autosave", "AUTOSAVE", "AUTOSAVE", "PROJECT", autosaveLabels, 1));
     r.add(pref("ui.theme", "THEME", "THEME", "DISPLAY", themeLabels, 0));
