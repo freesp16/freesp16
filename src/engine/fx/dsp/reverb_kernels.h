@@ -119,6 +119,8 @@ public:
             {
                 float32x4_t p = vaddq_f32(vp0, vmulq_f32(kv, vstep));
                 p = vbslq_f32(vcltq_f32(p, zero), vaddq_f32(p, vlen), p);
+                // Adding the length to a position just below zero can round to the length itself.
+                p = vbslq_f32(vceqq_f32(p, vlen), zero, p);
                 const int32x4_t j = vcvtq_s32_f32(p);
                 const float32x4_t fr = vsubq_f32(p, vcvtq_f32_s32(j));
                 int32x4_t jn = vaddq_s32(j, one);
@@ -144,6 +146,8 @@ public:
             float p = p0 + static_cast<float>(k) * step;
             if (p < 0.0f)
                 p = p + lenf;
+            if (p == lenf)
+                p = 0.0f;
             const int j = static_cast<int>(p);
             const float fr = p - static_cast<float>(j);
             const int jn = j + 1 == len_ ? 0 : j + 1;

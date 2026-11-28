@@ -1,9 +1,9 @@
 // neon_vs_scalar_delay / _delayBus / _reverb (bit-exact on normal inputs): each effect's
 // processNeon() against its processScalar() reference, bit for bit, over many blocks with parameter, SYNC, tempo and
 // reset events in both quirk profiles, plus the kernels of engine/fx/dsp/{delay,reverb}_kernels.h on their own. On a
-// host without NEON (x86-64) these SKIP; scripts/neon-tests.sh runs them under qemu-arm as a Cortex-A9 (this file
-// mentions APP_FX_HAVE_NEON, so tests/neon picks it up). No registry is used: the device test build links the module
-// libraries without the registrars.
+// host without NEON (x86-64) these SKIP, except the scalar half of the reverb ring's wraparound read;
+// scripts/neon-tests.sh runs them under qemu-arm as a Cortex-A9 (this file mentions APP_FX_HAVE_NEON, so tests/neon
+// picks it up). No registry is used: the device test build links the module libraries without the registrars.
 #include "core/util/Realtime.h"
 #include "engine/fx/FxShell.h"
 #include "engine/fx/dsp/Numerics.h"
@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -40,6 +41,29 @@ struct Noise // xorshift32, uniform in (−a, a)
 [[maybe_unused]] bool same(const float* a, const float* b, int n)
 {
     return std::memcmp(a, b, sizeof(float) * static_cast<std::size_t>(n)) == 0;
+}
+
+template <bool Neon> void checkReverbRingWrap()
+{
+    engine::fx::dsp::reverb::Ring ring;
+    float samples[37]{};
+    samples[36] = 8.0f;
+    samples[0] = 4.0f;
+    ring.prepare(37);
+    ring.write(samples, 37);
+    ring.write(samples, 8); // write position 8, with all slots valid
+
+    // Five samples exercise one vector and its scalar remainder on NEON.
+    float out[5];
+    // Hold just before slot zero: the read position is −2^-20, and −2^-20 + 37 rounds to 37 itself.
+    ring.readLerp<Neon>(std::nextafter(8.0f, 9.0f), 1.0f, out, 5);
+    for (float x : out)
+        CHECK(x == 4.0f);
+
+    ring.readLerp<Neon>(8.5f, 0.5f, out, 5); // advance by half a sample across the wrap
+    const float expected[] = {6.0f, 4.0f, 2.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 5; ++i)
+        CHECK(out[i] == expected[i]);
 }
 
 // Drives two instances of E with the same inputs and events, one through processScalar, one through processNeon.
@@ -99,6 +123,20 @@ template <typename E, typename Step>
 #endif
 }
 } // namespace
+
+TEST_CASE("fx.reverb: interpolated ring reads across the last and first samples", "[fx][reverb][simd]")
+{
+    SECTION("scalar")
+    {
+        checkReverbRingWrap<false>();
+    }
+#if APP_FX_HAVE_NEON
+    SECTION("NEON")
+    {
+        checkReverbRingWrap<true>();
+    }
+#endif
+}
 
 TEST_CASE("fx.dly: neon_vs_scalar_delay — processNeon equals processScalar bit for bit", "[fx][delay][simd]")
 {
