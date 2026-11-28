@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace base::os
@@ -39,6 +41,8 @@ private:
 std::string executablePath(); // absolute path of the running program
 std::int64_t processId() noexcept;
 std::optional<std::string> environment(const char* name);
+// Every environment variable whose name starts with `prefix`, as (name, value) pairs in the environment's order.
+std::vector<std::pair<std::string, std::string>> environmentWithPrefix(std::string_view prefix);
 
 // The process's standard input as a pollable handle, whether it is an interactive terminal, and one line read from it
 // (without the newline; nullopt at end of input). readStandardInputLine blocks: poll the handle first.

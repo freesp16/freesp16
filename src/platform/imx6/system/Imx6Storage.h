@@ -3,7 +3,10 @@
 // (/media/usb1 …). The mount table and its change handle are the shared LinuxStorage's; USB STOP is a sync and an
 // unmount here (no udisks on the unit).
 //
-// Settings: data_dir=<dir> (default /root/data/freesp16), internal_disk=<dir> (default /mnt/emmc).
+// Settings: data_dir=<dir> (default /root/data/<id>), internal_disk=<dir> (default /mnt/emmc). <id> is the boot menu's
+// id for the program file (BOOTMENU_APP_ID, its name on the stick without .bin/.elf/.app/.enc), else freesp16: the
+// folder the menu creates in <stick>/<id>-data/, which it binds over /root/data (github.com/freesp16/bootmenu,
+// docs/apps.md).
 #pragma once
 
 #include "hal/Platform.h"

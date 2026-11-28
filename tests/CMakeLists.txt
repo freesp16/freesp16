@@ -59,6 +59,14 @@ if(TARGET app_platform_imx6_io)
     app_unit_tests(platform_imx6 DEPS app::platform_imx6_io)
 endif()
 
+# The boot menu's app-info note in the program (tools/gen_app_info.py): read back as the menu reads it. A file check, so
+# cross builds run it on the host too.
+find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+add_test(NAME "app: app-info note" COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/gen_app_info.py --check
+                                           $<TARGET_FILE:freesp16>)
+set_tests_properties("app: app-info note" PROPERTIES LABELS "unit:app" PASS_REGULAR_EXPRESSION
+                     "app-info: freesp16 ${PROJECT_VERSION} \\(org.freesp16.app\\), icon 128 x 128")
+
 # CLAP host (src/plugin): the test plug-ins are built as .clap modules next to each other; the tests load them.
 set(APP_CLAP_FIXTURE_DIR ${CMAKE_CURRENT_BINARY_DIR}/clap-fixtures)
 function(app_clap_fixture name)

@@ -17,6 +17,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -310,4 +311,19 @@ TEST_CASE("Paths: XDG variables are honoured")
     REQUIRE(dataDirectory() == (environment("XDG_DATA_HOME") ? *environment("XDG_DATA_HOME")
                                                              : homeDirectory() + "/.local/share"));
     REQUIRE_FALSE(tempDirectory().empty());
+}
+
+TEST_CASE("Process: the environment variables with a prefix")
+{
+    ::setenv("FREESP16TEST_A", "1", 1);
+    ::setenv("FREESP16TEST_B", "x=y", 1);
+    ::setenv("FREESP16TESTX", "", 1);
+    auto vars = environmentWithPrefix("FREESP16TEST_");
+    std::sort(vars.begin(), vars.end());
+    const std::vector<std::pair<std::string, std::string>> want {{"FREESP16TEST_A", "1"}, {"FREESP16TEST_B", "x=y"}};
+    REQUIRE(vars == want);
+    ::unsetenv("FREESP16TEST_A");
+    ::unsetenv("FREESP16TEST_B");
+    ::unsetenv("FREESP16TESTX");
+    REQUIRE(environmentWithPrefix("FREESP16TEST_").empty());
 }

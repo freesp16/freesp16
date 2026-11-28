@@ -11,6 +11,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+extern char** environ; // POSIX; <unistd.h> declares it only for _GNU_SOURCE
+
 namespace base::os
 {
 Result<Child> Child::spawn(const std::string& exe, const std::vector<std::string>& args, const std::string& outputPath)
@@ -132,6 +134,20 @@ std::optional<std::string> environment(const char* name)
     if (v == nullptr)
         return std::nullopt;
     return std::string(v);
+}
+
+std::vector<std::pair<std::string, std::string>> environmentWithPrefix(std::string_view prefix)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    for (char** e = environ; e != nullptr && *e != nullptr; ++e)
+    {
+        const std::string_view entry(*e);
+        const auto eq = entry.find('=');
+        if (eq == std::string_view::npos || ! entry.substr(0, eq).starts_with(prefix))
+            continue;
+        out.emplace_back(std::string(entry.substr(0, eq)), std::string(entry.substr(eq + 1)));
+    }
+    return out;
 }
 int standardInputHandle() noexcept { return STDIN_FILENO; }
 bool standardInputIsTerminal() noexcept { return ::isatty(STDIN_FILENO) == 1; }

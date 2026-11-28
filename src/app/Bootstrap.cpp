@@ -118,6 +118,12 @@ int run(hal::PlatformSettings settings)
         std::fputs(usage(), stdout);
         return 0;
     }
+    // FREESP16_<KEY> variables (the boot menu's prefix for the app's id when it started us), under the command line.
+    {
+        const auto appId = base::os::environment("BOOTMENU_APP_ID");
+        const auto prefix = environmentPrefix(appId && ! appId->empty() ? *appId : "freesp16");
+        mergeEnvironment(base::os::environmentWithPrefix(prefix), prefix, settings);
+    }
     if (const auto config = get(settings, "config"); ! config.empty())
         if (auto r = mergeConfigFile(config, settings); ! r)
         {

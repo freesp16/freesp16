@@ -3,6 +3,9 @@
 #include <catch_amalgamated.hpp>
 
 #include <array>
+#include <string>
+#include <utility>
+#include <vector>
 
 TEST_CASE("command line keys")
 {
@@ -26,6 +29,33 @@ TEST_CASE("config text merges under the command line")
     REQUIRE(s.at("audio_rate") == "48000");
     REQUIRE(s.at("audio_period") == "128");
     REQUIRE(s.size() == 2);
+}
+
+TEST_CASE("environment prefix follows the boot menu's rule")
+{
+    REQUIRE(app::environmentPrefix("freesp16") == "FREESP16_");
+    REQUIRE(app::environmentPrefix("freesp16-v2") == "FREESP16_V2_");
+    REQUIRE(app::environmentPrefix("My App.2") == "MY_APP_2_");
+}
+
+TEST_CASE("environment merges under the command line and over the config file")
+{
+    hal::PlatformSettings s {{"audio_rate", "48000"}};
+    const std::vector<std::pair<std::string, std::string>> env {
+        {"FREESP16_AUDIO_RATE", "44100"}, {"FREESP16_AUDIO_DEVICE", "null"}, {"FREESP16_", "empty"},
+        {"FREESP16_V2_SCALE", "2"}, {"OTHER_KEY", "x"}};
+    app::mergeEnvironment(env, "FREESP16_", s);
+    REQUIRE(s.at("audio_rate") == "48000");
+    REQUIRE(s.at("audio_device") == "null");
+    REQUIRE(s.at("v2_scale") == "2"); // an unknown key, ignored like any other
+    REQUIRE(s.size() == 3);
+    app::mergeConfigText("audio_device=default\nresume=0\n", s);
+    REQUIRE(s.at("audio_device") == "null");
+    REQUIRE(s.at("resume") == "0");
+
+    hal::PlatformSettings v2;
+    app::mergeEnvironment(env, "FREESP16_V2_", v2);
+    REQUIRE(v2 == hal::PlatformSettings {{"scale", "2"}});
 }
 
 #include "app/DevConsole.h"

@@ -2,6 +2,7 @@
 
 #include "base/Log.h"
 #include "base/os/File.h"
+#include "base/os/Process.h"
 #include "base/os/Time.h"
 #include "platform/imx6/boards/Sp16Board.h"
 #include "platform/imx6/io/TouchCalibrationFile.h"
@@ -140,6 +141,11 @@ namespace hal
 {
 base::Result<std::unique_ptr<Platform>> createPlatform(const PlatformSettings& settings)
 {
+    // The boot menu also runs on the DJS-1000 (BOOTMENU_UNIT=djs1000), whose panel reports its controls elsewhere in
+    // the frame: this build drives the SP-16 only, so it ends before touching the panel and the menu comes back.
+    if (const auto unit = base::os::environment("BOOTMENU_UNIT"); unit && ! unit->empty() && *unit != "sp16")
+        return base::Result<std::unique_ptr<Platform>>::failure("This build runs on the SP-16 only",
+                                                                 "BOOTMENU_UNIT=" + *unit);
     return std::unique_ptr<Platform>(std::make_unique<platform::imx6::Imx6Platform>(settings));
 }
 } // namespace hal

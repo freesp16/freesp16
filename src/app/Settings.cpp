@@ -63,6 +63,32 @@ void mergeConfigText(std::string_view text, hal::PlatformSettings& out)
     }
 }
 
+std::string environmentPrefix(std::string_view appId)
+{
+    std::string out;
+    for (const char c : appId)
+    {
+        const bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        out += c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : alnum ? c : '_';
+    }
+    return out + '_';
+}
+
+void mergeEnvironment(std::span<const std::pair<std::string, std::string>> vars, std::string_view prefix,
+                      hal::PlatformSettings& out)
+{
+    for (const auto& [name, value] : vars)
+    {
+        if (name.size() <= prefix.size() || ! name.starts_with(prefix))
+            continue;
+        std::string key = name.substr(prefix.size());
+        for (char& c : key)
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c - 'A' + 'a');
+        out.emplace(std::move(key), value);
+    }
+}
+
 base::Result<void> mergeConfigFile(const std::string& path, hal::PlatformSettings& settings)
 {
     auto text = base::os::readFile(path, 1 << 20);
@@ -76,6 +102,8 @@ base::Result<void> mergeConfigFile(const std::string& path, hal::PlatformSetting
 const char* usage() noexcept
 {
     return "usage: freesp16 [--config=<file>] [--<key>=<value>] ...\n"
+           "  or FREESP16_<KEY>=<value> in the environment (the command line wins, then the environment, then the\n"
+           "  config file)\n"
            "\n"
            "  audio_device=<id>     null | offline | file:<out.wav> | jack | a device id from --list_audio\n"
            "  audio_rate=<hz>       44100 (default)\n"

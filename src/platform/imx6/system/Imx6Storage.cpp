@@ -2,6 +2,7 @@
 #include "platform/imx6/system/Imx6Storage.h"
 
 #include "base/Log.h"
+#include "base/os/Process.h"
 #include "platform/shared/Settings.h"
 
 #include <sys/mount.h>
@@ -19,10 +20,19 @@ namespace sys = shared::linux_sys;
 
 namespace
 {
+// The boot menu's id for this program, when it is a plain folder name, else freesp16.
+std::string appId()
+{
+    const auto id = base::os::environment("BOOTMENU_APP_ID");
+    if (! id || id->empty() || *id == "." || *id == ".." || id->find('/') != std::string::npos)
+        return "freesp16";
+    return *id;
+}
+
 hal::StoragePaths unitPaths(const hal::PlatformSettings& settings)
 {
     hal::StoragePaths p;
-    p.data = shared::setting(settings, "data_dir", "/root/data/freesp16");
+    p.data = shared::setting(settings, "data_dir", "/root/data/" + appId());
     p.config = p.data + "/config";
     p.cache = p.data + "/cache";
     p.logs = p.data + "/logs";
