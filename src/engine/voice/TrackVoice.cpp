@@ -33,7 +33,7 @@ TrackVoice::~TrackVoice()
     endHead(tail_);
     endHead(cut_);
     if (sample_ != nullptr)
-        core::audio::release(sample_);
+        dsp::release(sample_);
 }
 
 void TrackVoice::prepare(double sampleRate, int maxBlock)
@@ -58,9 +58,9 @@ void TrackVoice::setSample(const SampleBuffer* buffer) noexcept
         return;
     fadeHead(main_, fadeFrames_); // the sounding note keeps its own reference while it fades
     if (buffer != nullptr)
-        core::audio::retain(buffer);
+        dsp::retain(buffer);
     if (sample_ != nullptr)
-        core::audio::release(sample_);
+        dsp::release(sample_);
     sample_ = buffer;
 }
 
@@ -93,6 +93,20 @@ void TrackVoice::queue(const Event& e) noexcept
         --i;
     }
     events_[static_cast<std::size_t>(i)] = e;
+}
+
+int TrackVoice::masterTempoStarts() const noexcept
+{
+    if (bypass_ || sample_ == nullptr)
+        return 0;
+    int n = deferred_ ? 1 : 0;
+    for (int i = 0; i < numEvents_; ++i)
+    {
+        const auto& e = events_[static_cast<std::size_t>(i)];
+        if (e.kind == Event::Start && ! e.params.bypass && e.params.stretch == StretchMode::MasterTempo)
+            ++n;
+    }
+    return n;
 }
 
 void TrackVoice::setModCents(int source, float cents) noexcept
