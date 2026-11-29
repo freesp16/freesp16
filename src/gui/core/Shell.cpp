@@ -778,7 +778,7 @@ void Shell::handleTouch(const hal::ControlEvent& e, UiContext& ctx)
     }
     if (y >= L::contextY && y < L::bodyY)
     {
-        contextAction(contextBar_.hit(x, y));
+        contextAction(contextBar_.hit(x, y, ctx.palette.classic)); // the Classic header's keys sit elsewhere
         return;
     }
     for (int i = 0; i < static_cast<int>(rail_.size()); ++i)

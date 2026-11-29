@@ -53,7 +53,7 @@ public:
         auto& sh = *host_;
         const int t = host_->state().selectedTrack;
         m = shapeOf([&](std::string_view id, float fallback) { return trackParam(sh, id, t, fallback); });
-        m.colour = theme::trackColour(padColour(sh, t));
+        m.colour = padInk(sh, t);
         m.gate = trackFlag(sh, "track.triggerMode", t);
         m.activeHandle = active_;
         m.bpm = static_cast<float>(std::max(20.0, std::strtod(host_->state().bpm.text, nullptr)));

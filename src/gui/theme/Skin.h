@@ -1,6 +1,7 @@
-// The THEME choice (UTILITY › DISPLAY › THEME, UID-051) as the shell keeps it: which palette the frame is drawn in.
-// The preference stores the option's index, so a skin's value is its place in THEME's list
-// (gui/screens/utility/SettingsColumns.cpp kTheme); the first two are the spec's DARK and LIGHT.
+// The THEME choice (UTILITY › DISPLAY › THEME, UID-051) as the shell keeps it: which palette, and with it which
+// geometry, the frame is drawn in. The preference stores the option's index, so a skin's value is its place in THEME's
+// list (gui/screens/utility/SettingsColumns.cpp kTheme); the first two are the spec's DARK and LIGHT, SP-16 CLASSIC is
+// the app's.
 #pragma once
 
 #include <cmath>
@@ -12,6 +13,7 @@ enum class Skin : std::uint8_t
 {
     Dark,
     Light,
+    Classic,
 };
 
 // The skin of a saved THEME value; an unknown value is DARK.
@@ -21,6 +23,8 @@ inline Skin skinFromPreference(float value) noexcept
     {
     case 1:
         return Skin::Light;
+    case 2:
+        return Skin::Classic;
     default:
         return Skin::Dark;
     }
