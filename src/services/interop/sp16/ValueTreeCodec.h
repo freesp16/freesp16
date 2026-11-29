@@ -17,7 +17,7 @@
 // exception. Worker threads only (never the audio thread).
 #pragma once
 
-#include "core/util/Result.h"
+#include "base/Result.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +30,7 @@
 
 namespace services::interop::sp16
 {
-using ::core::Result;
+using ::base::Result;
 
 struct Var
 {
@@ -99,7 +99,7 @@ Result<Node> readContainer(std::span<const std::byte> bytes, const Limits& = {},
                            std::size_t* inflatedSize = nullptr);
 std::vector<std::byte> writeContainer(const Node&); // magic + zlib level 1
 
-// zlib (RFC 1950) through JUCE's bundled zlib: inflate the whole of `in` (header checked, Adler-32 verified, at most
+// zlib (RFC 1950) through the vendored zlib (third_party/zlib, the copy JUCE bundles): inflate the whole of `in` (header checked, Adler-32 verified, at most
 // maxOut bytes, error otherwise); deflate at `level` with JUCE's defaults (window 15, memLevel 8).
 Result<std::vector<std::byte>> inflateZlib(std::span<const std::byte> in, std::size_t maxOut);
 std::vector<std::byte> deflateZlib(std::span<const std::byte> in, int level);

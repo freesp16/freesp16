@@ -111,7 +111,7 @@ void beginHead(Head& h, const SampleBuffer* buf, const Region& region, Fixed ste
     if (buf == nullptr || buf->frames <= 0 || step <= 0)
         return;
     const Region r = region.clamp(buf->frames);
-    core::audio::retain(buf);
+    dsp::retain(buf);
     h.buf = buf;
     h.dir = r.reverse ? -1 : 1;
     h.step = step;
@@ -133,7 +133,7 @@ void setHeadRegion(Head& h, const Region& region) noexcept
 void endHead(Head& h) noexcept
 {
     if (h.buf != nullptr)
-        core::audio::release(h.buf);
+        dsp::release(h.buf);
     h.buf = nullptr;
     h.active = false;
     h.fadeLeft = 0;
