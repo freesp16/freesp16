@@ -259,7 +259,7 @@ private:
     }
     std::uint32_t ink(const tk::Palette& p) const noexcept
     {
-        return fxIsInsert(slot_) ? theme::trackColour(padColour(*host_, track())) : p.accent; // UID-836
+        return fxIsInsert(slot_) ? padInk(*host_, track()) : p.accent; // UID-836
     }
 
     void rebind(const Key& k) const

@@ -86,6 +86,9 @@ Shell::Shell(ShellConfig cfg)
     stack_.reserve(4);
     closing_.reserve(4);
     state_.tracks[0].hasContent = false;
+    // THEME (UID-051): the saved choice (or the setting's default) from the start, as the UTILITY row shows it.
+    if (values_ != nullptr && values_->spec("ui.theme") != nullptr)
+        state_.skin = theme::skinFromPreference(values_->get("ui.theme", 0));
     enterScreen(0);
 }
 
@@ -456,7 +459,7 @@ void Shell::frame(DrawList& dl, double nowMs)
     feeds_.poll(nowMs, &state_);
     updateFrameModels(nowMs);
 
-    const auto& base = theme::palette(state_.dark);
+    const auto& base = theme::palette(state_.skin);
     auto ctx = context(base, nowMs);
     dl.fill(L::canvas, base.bg);
 
@@ -775,7 +778,7 @@ void Shell::handleTouch(const hal::ControlEvent& e, UiContext& ctx)
     }
     if (y >= L::contextY && y < L::bodyY)
     {
-        contextAction(contextBar_.hit(x, y));
+        contextAction(contextBar_.hit(x, y, ctx.palette.classic)); // the Classic header's keys sit elsewhere
         return;
     }
     for (int i = 0; i < static_cast<int>(rail_.size()); ++i)
@@ -848,7 +851,7 @@ void Shell::dispatch(const hal::ControlEvent& e, double nowMs)
     changedSinceFrame_ = true;
     interruptAnimations();
     eraseClosedPopups();
-    auto ctx = context(theme::palette(state_.dark), nowMs_);
+    auto ctx = context(theme::palette(state_.skin), nowMs_);
 
     if (e.control == Control::Shift && (e.kind == Kind::Press || e.kind == Kind::Release))
     {
