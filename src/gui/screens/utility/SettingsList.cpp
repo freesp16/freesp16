@@ -1113,8 +1113,8 @@ private:
         }
         case Binding::Store::Param:
             values().set(b.key, b.scope, b.spec->clamp(v));
-            if (b.key == "ui.theme")
-                host_->state().dark = v < 0.5f; // UID-051: the palette follows at once
+            if (b.key == "ui.theme") // UID-051: the palette follows at once
+                host_->state().skin = theme::skinFromPreference(b.spec->clamp(v));
             return;
         case Binding::Store::Choice:
         {

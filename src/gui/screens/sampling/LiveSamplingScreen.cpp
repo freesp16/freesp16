@@ -171,7 +171,7 @@ public:
         if (host_ == nullptr)
             return;
         if (index == kRailLimiter)
-            st.onColour = theme::palette(host_->state().dark).warn;
+            st.onColour = theme::palette(host_->state().skin).warn;
         else if (index == kRailUnload || index == kRailSave)
             st.disabled = ! hasTake();
         else if (index == kRailSource)

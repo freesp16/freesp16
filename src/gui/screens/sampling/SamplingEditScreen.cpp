@@ -188,7 +188,7 @@ public:
         if (host_ == nullptr)
             return;
         if (index == 1)
-            st.onColour = theme::palette(host_->state().dark).warn;
+            st.onColour = theme::palette(host_->state().skin).warn;
         else if (index == kRailEdit || index == kRailSave)
             st.disabled = recording() || ! hasSample();
     }

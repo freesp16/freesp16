@@ -1,12 +1,14 @@
-// The active theme: generated token constants (tools/gen/gen_theme.py <- resources/design/tokens.json) plus the
-// dark/light choice and the motion helpers. Components reference token names only (UID-050, UID-230); no colour, size
-// or duration is written in a component. Dark is the default palette, light is generated from the same file (UID-051,
-// UID-017); the choice reaches every widget through UiContext::palette. Ported from v1 ui/theme/Theme.h.
+// The active theme: generated token constants (tools/gen/gen_theme.py <- resources/design/tokens.json) plus the THEME
+// choice (gui/theme/Skin.h) and the motion helpers. Components reference token names only (UID-050, UID-230); no
+// colour, size or duration is written in a component. Dark is the default palette, light is generated from the same
+// file (UID-051, UID-017); the choice reaches every widget through UiContext::palette. Ported from v1
+// ui/theme/Theme.h.
 #pragma once
 
 #include "base/Limits.h"
 #include "gui/ThemeTokens.h"
 #include "gui/render/DrawList.h"
+#include "gui/theme/Skin.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -18,6 +20,17 @@ namespace tk = ::gui::tokens;
 inline const tk::Palette& palette(bool dark = true) noexcept
 {
     return dark ? tk::dark : tk::light;
+}
+
+inline const tk::Palette& palette(Skin skin) noexcept
+{
+    switch (skin)
+    {
+    case Skin::Light:
+        return tk::light;
+    default:
+        return tk::dark;
+    }
 }
 
 inline const tk::TextStyle& textStyle(TextStyleId id) noexcept

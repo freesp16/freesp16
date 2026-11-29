@@ -271,7 +271,7 @@ public:
         {
         case kRailPlay:
             st.on = playArrangement();
-            st.onColour = theme::palette(host_ == nullptr || host_->state().dark).play; // UID-581
+            st.onColour = theme::palette(host_ != nullptr ? host_->state().skin : theme::Skin::Dark).play; // UID-581
             break;
         case kRailCopy:
         case kRailDelete:
