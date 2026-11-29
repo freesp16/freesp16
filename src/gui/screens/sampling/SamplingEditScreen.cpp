@@ -188,7 +188,7 @@ public:
         if (host_ == nullptr)
             return;
         if (index == 1)
-            st.onColour = theme::palette(host_->state().dark).warn;
+            st.onColour = theme::palette(host_->state().skin).warn;
         else if (index == kRailEdit || index == kRailSave)
             st.disabled = recording() || ! hasSample();
     }
@@ -346,7 +346,7 @@ private:
     {
         WaveformModel m;
         const auto s = sample();
-        m.colour = theme::trackColour(padColour(*host_, track() + 1));
+        m.colour = padInk(*host_, track() + 1);
         m.overview = s.empty() ? nullptr : s.overview;
         m.frames = s.frames;
         m.gridCount = 0;
@@ -499,7 +499,7 @@ private:
             dl.fill({bx - 0.5f, y + 8, 1, h - 16}, b == kBarLines / 2 ? p.borderStrong : p.border);
         }
         const auto* hb = hub();
-        const auto colour = theme::trackColour(padColour(*host_, track() + 1));
+        const auto colour = padInk(*host_, track() + 1);
         const int bars = hb != nullptr ? hb->status.takeBars.load(std::memory_order_relaxed) : 0;
         if (rs == RecState::Recording && hb != nullptr && span_ > 0)
         {

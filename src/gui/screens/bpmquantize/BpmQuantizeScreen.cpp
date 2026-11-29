@@ -67,7 +67,7 @@ public:
         publish();
         // Centred title (bpm-quantize.md "Title bar"): the Modal draws it at the left; repaint the band's text area.
         const auto panel = layout::modalPanel;
-        dl.fill({panel.x + 12, panel.y + 8, 360, 40}, p.surface2);
+        dl.fill({panel.x + 12, panel.y + 8, 360, 40}, p.classic ? p.accentWeak : p.surface2); // the band's colour
         dl.text(panel.x + panel.w / 2, panel.y + 28, Align::Centre, TextStyleId::Title, p.text1, "BPM/QUANTIZE");
 
         caption(dl, ctx, 120, 148, 688, "BPM");

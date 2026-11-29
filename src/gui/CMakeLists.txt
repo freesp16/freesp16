@@ -1,14 +1,17 @@
 # gui/: the GUI (plan §12): render (DrawList, damage, the offline glyph atlas, the software rasteriser), theme (generated
-# from resources/design/tokens.json by tools/gen/gen_theme.py). Includes base, viewmodel, params and hal.
+# from resources/design/tokens.json, the pinned spec, and resources/design/app-tokens.json, the app's own palettes, by
+# tools/gen/gen_theme.py). Includes base, viewmodel, params and hal.
 find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 set(APP_GUI_GENERATED ${CMAKE_BINARY_DIR}/generated)
 set(APP_THEME_HEADER ${APP_GUI_GENERATED}/gui/ThemeTokens.h)
+set(APP_SPEC_TOKENS ${PROJECT_SOURCE_DIR}/resources/design/tokens.json)
+set(APP_OWN_TOKENS ${PROJECT_SOURCE_DIR}/resources/design/app-tokens.json)
 add_custom_command(
     OUTPUT ${APP_THEME_HEADER}
-    COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/gen/gen_theme.py ${PROJECT_SOURCE_DIR}/resources/design/tokens.json
-            ${APP_THEME_HEADER}
-    DEPENDS ${PROJECT_SOURCE_DIR}/resources/design/tokens.json ${PROJECT_SOURCE_DIR}/tools/gen/gen_theme.py
-    COMMENT "Generating the theme from tokens.json"
+    COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/gen/gen_theme.py ${APP_SPEC_TOKENS} ${APP_THEME_HEADER}
+            ${APP_OWN_TOKENS}
+    DEPENDS ${APP_SPEC_TOKENS} ${APP_OWN_TOKENS} ${PROJECT_SOURCE_DIR}/tools/gen/gen_theme.py
+    COMMENT "Generating the theme from tokens.json and app-tokens.json"
     VERBATIM)
 
 # Screens: one directory per screen (gui/screens/<screen>/), registered by gui/screens/Screens.cpp.

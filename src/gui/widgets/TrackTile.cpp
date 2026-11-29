@@ -32,6 +32,41 @@ float badge(DrawList& dl, const UiContext& ctx, float x, float y, std::string_vi
     dl.text(x + w / 2, y + 26, Align::Centre, style, ink, text);
     return x + w + 6;
 }
+
+// The SP-16 Classic pad header: joined strips of the stock display (number, type, stretch, loop) in the track's
+// saturated colour, a muted pad's at half strength; the level as short strips along the bottom edge.
+void classicHeader(DrawList& dl, const UiContext& ctx, RectF r, const TrackTileModel& m, const TrackSummary& s,
+                   std::uint32_t colour, std::string_view number)
+{
+    const auto& p = ctx.palette;
+    const auto strip = s.muted ? theme::withOpacity(colour, 0.50f) : colour;
+    float x = r.x + 12;
+    auto segment = [&](std::string_view label, float width, std::uint32_t fill)
+    {
+        dl.fill({x, r.y + 14, width, 28}, fill, 1);
+        dl.text(x + width / 2, r.y + 28, Align::Centre, TextStyleId::ValueS, p.onAccent, label);
+        x += width + 2;
+    };
+    segment(number, 30, strip);
+    if (m.variant == TrackTileModel::Variant::Setting)
+    {
+        segment(m.velBadge, 67, p.text2);
+        segment(m.chokeBadge, 81, p.text2);
+        segment(m.colourBadge, 50, strip);
+        return;
+    }
+    segment(s.typeBadge, 69, strip);
+    if (s.typeBadge == "SMPL")
+    {
+        segment(s.stretchBadge, 69, p.text2);
+        segment(s.loopGlyph, 65, strip);
+    }
+    if (s.missing)
+        glyph::draw(dl, glyph::Kind::Caution, r.right() - 31, r.bottom() - 30, 18, p.warn);
+    const int level = TrackTile::levelSegments(m.levelDb);
+    for (int i = 0; i < level; ++i)
+        dl.fill({r.x + 12 + 13.0f * static_cast<float>(i), r.bottom() - 7, 11, 3}, strip);
+}
 } // namespace
 
 int TrackTile::levelSegments(float db) noexcept
@@ -71,24 +106,30 @@ void TrackTile::draw(DrawList& dl, const UiContext& ctx, RectF b, const TrackTil
     static const TrackSummary kEmpty{};
     const auto& s = m.summary != nullptr ? *m.summary : kEmpty;
     const int colourIndex = m.colour > 0 ? m.colour : m.track;
-    const auto colour = theme::trackColour(colourIndex);
+    const auto colour = theme::trackColour(p, colourIndex);
     const bool setting = m.variant == TrackTileModel::Variant::Setting;
 
-    dl.fill(b, s.muted ? theme::withOpacity(p.surface2, 0.4f) : p.surface2, tk::radiusM);
+    draw::controlFace(dl, p, b, s.muted ? theme::withOpacity(p.surface2, 0.4f) : p.surface2, tk::radiusM);
     if (m.flash > 0) // hit: fill flashes to the track colour at 30 % and decays (motion.pad-flash)
-        dl.fill(b, theme::withOpacity(colour, 0.3f * std::min(1.0f, m.flash)), tk::radiusM);
+        dl.fill(b, theme::withOpacity(colour, 0.3f * std::min(1.0f, m.flash)), p.classic ? 2 : tk::radiusM);
     if (s.soloed)
         dl.fill({b.x + 8, b.y, b.w - 16, 2}, p.warn, 1);
 
     char number[4];
     std::snprintf(number, sizeof number, "%d", m.track);
-    dl.fill({b.x + 12, b.y + 12, 36, 28}, s.hasContent ? colour : theme::trackColour(colourIndex, true), tk::radiusXs);
-    dl.text(b.x + 30, b.y + 26, Align::Centre, TextStyleId::Label, s.hasContent ? p.onAccent : p.text1, number);
+    if (! p.classic) // the Classic geometry: the number is the header's first strip
+    {
+        dl.fill({b.x + 12, b.y + 12, 36, 28}, s.hasContent ? colour : theme::trackColour(colourIndex, true),
+                tk::radiusXs);
+        dl.text(b.x + 30, b.y + 26, Align::Centre, TextStyleId::Label, s.hasContent ? p.onAccent : p.text1, number);
+    }
 
     // The mini level: a vertical bar of 10 segments along the right edge (lit from the bottom), so the header badges
     // and the name keep the tile's width.
     const float meterX = b.x + b.w - 20;
-    if (setting)
+    if (p.classic)
+        classicHeader(dl, ctx, b, m, s, colour, number);
+    else if (setting)
     {
         const auto ink = s.hasContent ? p.text2 : p.text3;
         float x = badge(dl, ctx, b.x + 54, b.y, m.velBadge, p.surface1, ink, 72);
@@ -124,7 +165,7 @@ void TrackTile::draw(DrawList& dl, const UiContext& ctx, RectF b, const TrackTil
     else if (s.hasContent && ! s.name.empty())
     {
         // sampling.md "Take ready (unsaved)": an UNSAVED TAKE badge at the right of the name row until it is saved.
-        float nameW = (setting ? b.w - 16 : meterX - b.x - 8) - 16;
+        float nameW = p.classic ? b.w - 32 - (s.missing ? 28.0f : 0.0f) : (setting ? b.w - 16 : meterX - b.x - 8) - 16;
         if (s.unsavedTake)
         {
             constexpr std::string_view kUnsaved = "UNSAVED TAKE";
@@ -138,8 +179,11 @@ void TrackTile::draw(DrawList& dl, const UiContext& ctx, RectF b, const TrackTil
     }
 
     // One thin outline inside the tile (1 device px at x0.625, as on MIXER): the track colour when
-    // selected, else the accent when the rotary's focus is on it — no second ring outside the tile.
-    if (m.selected || m.focused)
+    // selected, else the accent when the rotary's focus is on it — no second ring outside the tile. The Classic
+    // geometry draws its cursor instead.
+    if (p.classic && (m.selected || m.focused))
+        draw::focusRing(dl, p, b, 2);
+    else if (m.selected || m.focused)
         dl.stroke({b.x + 0.8f, b.y + 0.8f, b.w - 1.6f, b.h - 1.6f}, m.selected ? colour : p.accent, 1.6f, tk::radiusM);
 }
 } // namespace gui

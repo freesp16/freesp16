@@ -102,7 +102,7 @@ public:
         auto& h = *host_;
         const auto& st = h.state();
         const int t = st.selectedTrack;
-        const auto colour = theme::trackColour(padColour(h, t));
+        const auto colour = padInk(h, t);
 
         // Header.
         header_.format("TRACK %d", t);

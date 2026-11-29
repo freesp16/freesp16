@@ -158,7 +158,7 @@ int sceneColourIndex(ScreenHost& host, int scene0)
 }
 std::uint32_t sceneColour(ScreenHost& host, int scene0)
 {
-    return theme::trackColour(sceneColourIndex(host, scene0) + 1);
+    return theme::trackColour(theme::palette(host.state().skin), sceneColourIndex(host, scene0) + 1);
 }
 
 // SCENE BPM popup (scene-manager.md "Popups"): a Message-sized panel 640 × 320, centred: the value in `display`
@@ -1128,14 +1128,14 @@ private:
         {
             const float ry = kRowY0 + static_cast<float>(t - 1) * kRowH;
             const bool has = state_->tracks[static_cast<std::size_t>(t - 1)].hasContent;
-            dl.fill({232, ry + 2, 32, 14}, has ? theme::trackColour(t) : theme::trackColour(t, true), 3);
+            dl.fill({232, ry + 2, 32, 14}, has ? theme::trackColour(p, t) : theme::trackColour(p, t, true), 3);
             dl.text(248, ry + 9, Align::Centre, TextStyleId::Caption, has ? p.onAccent : p.text1, kNumbers[t - 1]);
             if (t % 2 == 0)
                 dl.fill({kGx, ry, 960, kRowH}, theme::withOpacity(p.surface2, 0.35f));
         }
         rebuildOverview();
         for (const auto& h : hits_)
-            dl.fill(h.r, theme::trackColour(h.track + 1), 2);
+            dl.fill(h.r, theme::trackColour(p, h.track + 1), 2);
         for (int bar = bars; bar < 4; ++bar) // beyond the pattern length: 50 % bg over the rows
             dl.fill({kGx + 240 * static_cast<float>(bar), 212, 240, 288}, theme::withOpacity(p.bg, 0.5f));
         // Selection.
@@ -1175,7 +1175,7 @@ private:
         {
             const auto r = trackCell(t);
             const bool has = trackHasContent(t - 1);
-            dl.fill(r, has ? theme::trackColour(padColour(*shell_, t)) : p.surface2, tk::radiusS);
+            dl.fill(r, has ? padInk(*shell_, t) : p.surface2, tk::radiusS);
             dl.text(r.x + 12, r.y + 16, Align::Left, TextStyleId::BodyStrong, has ? p.onAccent : p.text2,
                     kNumbers[t - 1]);
             if (t == chosenTrack_)

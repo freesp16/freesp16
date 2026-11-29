@@ -1,12 +1,15 @@
-// The active theme: generated token constants (tools/gen/gen_theme.py <- resources/design/tokens.json) plus the
-// dark/light choice and the motion helpers. Components reference token names only (UID-050, UID-230); no colour, size
-// or duration is written in a component. Dark is the default palette, light is generated from the same file (UID-051,
-// UID-017); the choice reaches every widget through UiContext::palette. Ported from v1 ui/theme/Theme.h.
+// The active theme: generated token constants (tools/gen/gen_theme.py <- resources/design/tokens.json and the app's
+// palettes in resources/design/app-tokens.json) plus the THEME choice (gui/theme/Skin.h) and the motion helpers.
+// Components reference token names only (UID-050, UID-230); no colour, size or duration is written in a component.
+// Dark is the default palette, light is generated from the same file (UID-051, UID-017), SP-16 CLASSIC is the app's.
+// The choice reaches every widget through UiContext::palette, whose flag (Palette::classic) selects the geometry a
+// skin draws. Ported from v1 ui/theme/Theme.h.
 #pragma once
 
 #include "base/Limits.h"
 #include "gui/ThemeTokens.h"
 #include "gui/render/DrawList.h"
+#include "gui/theme/Skin.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -18,6 +21,19 @@ namespace tk = ::gui::tokens;
 inline const tk::Palette& palette(bool dark = true) noexcept
 {
     return dark ? tk::dark : tk::light;
+}
+
+inline const tk::Palette& palette(Skin skin) noexcept
+{
+    switch (skin)
+    {
+    case Skin::Light:
+        return tk::light;
+    case Skin::Classic:
+        return tk::classic;
+    default:
+        return tk::dark;
+    }
 }
 
 inline const tk::TextStyle& textStyle(TextStyleId id) noexcept
@@ -34,6 +50,20 @@ inline std::uint32_t trackColour(int track1Based, bool dim = false) noexcept
     const int i = track1Based - 1;
     const auto& t = tk::track[i >= 0 && i < base::kTracks ? i : ((i % base::kTracks) + base::kTracks) % base::kTracks];
     return dim ? t.dim : t.base;
+}
+
+// The track colour as the palette draws it: the token colours (above) in the spec's palettes; in the Classic geometry
+// saturated strips for the same sixteen pad assignments, in pad order, each dim variant at half brightness. The alpha
+// follows the palette's (a faded screen).
+inline std::uint32_t trackColour(const tk::Palette& p, int track1Based, bool dim = false) noexcept
+{
+    if (! p.classic)
+        return trackColour(track1Based, dim);
+    static constexpr std::uint32_t classicColours[] = {0xf04a3a, 0xf2672b, 0xf5822a, 0xf8a82c, 0xf6cd36, 0xe8e64b,
+                                                       0xaeed4a, 0x60e05a, 0x24db98, 0x22ced7, 0x329eef, 0x657bef,
+                                                       0x9365eb, 0xce52eb, 0xf14baf, 0xf33e75};
+    const auto c = classicColours[(track1Based - 1) & (base::kTracks - 1)];
+    return (p.bg & 0xff000000u) | (dim ? ((c >> 1) & 0x007f7f7fu) : c);
 }
 
 // The panel's RGB LEDs (requested: "different colors for each pad"): the 16 pastel track colours are 6–40° apart

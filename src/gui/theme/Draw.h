@@ -1,20 +1,43 @@
 // Shared drawing primitives of the component library (07-ui-design/components/): the focus ring (UID-150), hairlines,
 // the elevation-2 popup panel with its title band and ✕ (popups-and-feedback.md "Layout"), the scrim (overlay token),
-// and the section caption on a hairline. Every colour comes from the palette passed in; sizes from the tokens.
+// and the section caption on a hairline. Every colour comes from the palette passed in; sizes from the tokens. A key's
+// face is here too, so each widget asks for the part and the palette's flag chooses its look: the token look or the
+// SP-16 Classic geometry (Palette::classic).
 #pragma once
 
 #include "gui/render/DrawList.h"
 #include "gui/theme/Theme.h"
 
+#include <algorithm>
 #include <string_view>
 
 namespace gui::draw
 {
 namespace tk = ::gui::tokens;
 
+// A key's face: `fill` at the token radius; square with an edge in the Classic geometry.
+inline void controlFace(DrawList& dl, const tk::Palette& p, RectF r, std::uint32_t fill, float radius)
+{
+    dl.fill(r, fill, p.classic ? 2 : radius);
+    if (p.classic)
+        dl.stroke({r.x + 0.75f, r.y + 0.75f, r.w - 1.5f, r.h - 1.5f}, p.border, 1.5f, 2);
+}
+
 // 2 lpx accent ring, 2 lpx outside the item, radius = item radius + 2 (UID-150; mock.py focus()).
 inline void focusRing(DrawList& dl, const tk::Palette& p, RectF r, float itemRadius)
 {
+    if (p.classic) // the stock cursor: a 3 lpx text-1 frame inside the item, its lower right corner cut away
+    {
+        const float x = r.x + 1, y = r.y + 1, w = r.w - 2, h = r.h - 2;
+        const float cut = std::min(16.0f, h / 3);
+        dl.fill({x, y, w, 3}, p.text1);
+        dl.fill({x, y, 3, h}, p.text1);
+        dl.fill({x + w - 3, y, 3, h - cut + 1}, p.text1);
+        dl.fill({x, y + h - 3, w - cut + 1, 3}, p.text1);
+        for (int i = 0; i < static_cast<int>(cut); ++i)
+            dl.fill({x + w - cut - 1 + i, y + h - 3 - i, 3, 3}, p.text1);
+        return;
+    }
     const float o = tk::sizeFocusRingOffset + tk::borderFocus * 0.5f + 1; // ring centre 4 lpx outside the edge
     dl.stroke({r.x - o, r.y - o, r.w + 2 * o, r.h + 2 * o}, p.accent, tk::borderFocus,
               itemRadius + tk::sizeFocusRingOffset);
