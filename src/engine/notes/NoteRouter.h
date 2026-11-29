@@ -76,6 +76,8 @@ public:
     // The sequencer records (PAD-005). `pitched`: a MIDI note, a SCALE pad or a REPEAT hit in SCALE pad mode, whose
     // semitones are the note played.
     virtual void onLiveHit(const NoteEvent&, bool pitched) noexcept = 0;
+    // The Off of a live note (a pad's lift, a MIDI note off, REPEAT's end); default: ignored.
+    virtual void onLiveOff(const NoteEvent&) noexcept { (void) this; }
 };
 
 class NoteRouter

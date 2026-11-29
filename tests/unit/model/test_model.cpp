@@ -50,3 +50,30 @@ TEST_CASE("model: step locks stay sorted and unique", "[model]")
     CHECK_FALSE(p.clearLock(0, 5, model::LockSlot::MidiNote));
     CHECK(p.locks.size() == 2);
 }
+
+TEST_CASE("model: pattern notes stay sorted, unique and inside the pattern", "[model][notes]")
+{
+    model::Pattern p;
+    p.notes = {
+        {0, 60, 100, 240, 120},
+        {0, 62, 80, 0, 60},    // sorts before the first (start 0)
+        {0, 60, 100, 240, 120}, // exact duplicate of the first: dropped
+        {0, 40, 200, 9999, 120}, // velocity 200 → 127, start 9999 ≥ 7680 → dropped
+        {0, 70, 50, 7000, 2000}, // length clipped at the pattern's end (7680)
+        {17, 60, 100, 0, 120},  // track 17 → dropped
+        {0, 128, 100, 0, 120},  // note 128 → dropped
+        {0, 64, 0, 0, 120},     // velocity 0 → dropped
+    };
+    p.sanitizeNotes();
+    REQUIRE(p.notes.size() == 3);
+    CHECK(p.notes[0].start == 0);
+    CHECK(p.notes[0].note == 62);
+    CHECK(p.notes[1].start == 240);
+    CHECK(p.notes[1].velocity == 100);
+    CHECK(p.notes[2].start == 7000);
+    CHECK(p.notes[2].length == model::kMaxNoteTicks - 7000);
+    // Sorted order is stable under re-sanitising.
+    auto before = p.notes;
+    p.sanitizeNotes();
+    CHECK(p.notes == before);
+}

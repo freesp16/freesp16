@@ -49,6 +49,28 @@ bool Pattern::clearLock(int step, int track, LockSlot slot)
     return true;
 }
 
+// The notes' invariants, restored in place after a load or any bulk edit: every note inside the pattern's span,
+// velocity 1–127, length ≥ 1 (clipped at the span's end), no duplicates, the (start, track, note) order.
+void Pattern::sanitizeNotes()
+{
+    notes.erase(std::remove_if(notes.begin(), notes.end(),
+                   [](const Note& n) {
+                       return n.track >= base::kTracks || n.note > 127 || n.velocity == 0 ||
+                              n.start >= kMaxNoteTicks;
+                   }),
+        notes.end());
+    for (auto& n : notes)
+    {
+        n.track = static_cast<std::uint8_t>(std::min<int>(n.track, base::kTracks - 1));
+        n.note = static_cast<std::uint8_t>(std::min<int>(n.note, 127));
+        n.velocity = static_cast<std::uint8_t>(std::clamp<int>(n.velocity, 1, 127));
+        n.length = static_cast<std::uint16_t>(
+            std::clamp<int>(n.length, 1, static_cast<int>(kMaxNoteTicks) - static_cast<int>(n.start)));
+    }
+    std::sort(notes.begin(), notes.end(), Note::before);
+    notes.erase(std::unique(notes.begin(), notes.end()), notes.end());
+}
+
 const SampleRef* Project::sample(std::string_view id) const noexcept
 {
     for (const auto& s : samples)

@@ -396,11 +396,16 @@ void NoteRouter::process() noexcept
         }
         if (sinks_ != nullptr)
             sinks_->push(e);
-        if (liveHits_ != nullptr && e.kind == NoteKind::On
-            && (e.source == NoteSource::Pad || e.source == NoteSource::Midi || e.source == NoteSource::Repeat))
-            liveHits_->onLiveHit(e, e.source == NoteSource::Midi
-                                        || ((e.source == NoteSource::Pad || e.source == NoteSource::Repeat)
-                                            && pads_.mode == PadMode::Scale));
+        if (liveHits_ != nullptr && (e.source == NoteSource::Pad || e.source == NoteSource::Midi
+                                     || e.source == NoteSource::Repeat))
+        {
+            if (e.kind == NoteKind::On)
+                liveHits_->onLiveHit(e, e.source == NoteSource::Midi
+                                            || ((e.source == NoteSource::Pad || e.source == NoteSource::Repeat)
+                                                && pads_.mode == PadMode::Scale));
+            else if (e.kind == NoteKind::Off)
+                liveHits_->onLiveOff(e);
+        }
     }
     numApplied_ = numEvents_;
     numEvents_ = 0;

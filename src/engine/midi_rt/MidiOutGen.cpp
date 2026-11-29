@@ -154,8 +154,9 @@ void MidiStage::trackOut(const BlockContext& ctx, std::uint32_t ports) noexcept
         vel = vel > 0 ? vel : (e.velocity > 0 ? e.velocity : 100); // OFF = the pad / step velocity
         const float steps = lockOr(e, LockSlot::MidiLength, s.length);
         const auto length = static_cast<std::int64_t>(std::llround(static_cast<double>(steps) * framesPerStep));
-        const int root = lockOr(e, LockSlot::MidiNote, static_cast<int>(s.notes[0])) + e.semitones;
-        const int chord = (mono >> t & 1u) ? kAs1Tx.maxNotes : kGenericTx.maxNotes;
+        // A pattern note plays its own key (a recorded "as played" note): the track's NOTE chord is skipped.
+        const int root = e.keyed ? e.key : lockOr(e, LockSlot::MidiNote, static_cast<int>(s.notes[0])) + e.semitones;
+        const int chord = (mono >> t & 1u) || e.keyed ? kAs1Tx.maxNotes : kGenericTx.maxNotes;
         std::array<int, core::kMidiNotesPerStep> played {-1, -1, -1, -1};
         for (int i = 0; i < chord; ++i)
         {

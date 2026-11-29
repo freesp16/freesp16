@@ -4,6 +4,7 @@
 #include "engine/mod/MotionPlayer.h"
 #include "engine/scene/SceneImage.h"
 #include "engine/seq/ArrangementPlan.h"
+#include "engine/notes/TrackSettings.h"
 #include "engine/seq/PatternData.h"
 #include "model/Project.h"
 #include "params/Params.h"
@@ -79,8 +80,13 @@ void EngineSync::installScene(const model::Project& project, int scene)
 
 void EngineSync::installPattern(const model::Project& project, int scene, int pattern)
 {
-    const auto& p = project.scenes[static_cast<std::size_t>(scene)].patterns[static_cast<std::size_t>(pattern)];
-    const auto* data = engine::seq::buildPattern(p);
+    const auto& sc = project.scenes[static_cast<std::size_t>(scene)];
+    const auto& p = sc.patterns[static_cast<std::size_t>(pattern)];
+    std::uint16_t noteTracks = 0;
+    for (int t = 0; t < base::kTracks; ++t)
+        if (engine::notes::isNoteTrack(sc.tracks[static_cast<std::size_t>(t)].type))
+            noteTracks = static_cast<std::uint16_t>(noteTracks | 1u << t);
+    const auto* data = engine::seq::buildPattern(p, noteTracks);
     if (bridge_.installRaw(InstallKind::Pattern, scene, pattern, data, &engine::seq::destroyPattern))
         ++stats_.patterns;
     else

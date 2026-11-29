@@ -2,6 +2,8 @@
 // live-sampling marks, overloads. Trivially copyable; an SPSC queue carries them, drained once per UI frame.
 #pragma once
 
+#include "model/Pattern.h"
+
 #include <cstdint>
 #include <type_traits>
 
@@ -12,6 +14,8 @@ struct EngineEvent
     enum class Kind : std::uint8_t
     {
         RecordedHit,
+        RecordedNote, // a note ("as played") was recorded: step = its step, value = velocity,
+                      // note = the MIDI key, noteStart/noteLength = ticks (120 = one step)
         ErasedStep,
         SwitchDone,
         LiveSampleMark,
@@ -40,6 +44,9 @@ struct EngineEvent
     // RecordedHit / ErasedStep: the pattern the engine recorded into (−1 = not said: the UI's current one). A hit heard
     // before a pattern switch goes to the pattern that was playing.
     std::int8_t scene = -1, pattern = -1;
+    std::uint8_t note = 60;       // RecordedNote: the note's key (0–127)
+    std::uint16_t noteStart = 0;  // RecordedNote: ticks from the pattern's start (model::kNoteTicksPerStep a step)
+    std::uint16_t noteLength = model::kNoteTicksPerStep; // RecordedNote: ticks, ≥ 1
     float amount = 0.0f; // MidiParam / SyncTempo
     std::uint16_t unmuted = 0; // MuteLatch: the tracks the latch unmuted
 };

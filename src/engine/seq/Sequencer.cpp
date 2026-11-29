@@ -2,6 +2,8 @@
 
 #include "engine/seq/ScenePatternSwitcher.h"
 
+#include "model/Pattern.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -54,6 +56,20 @@ void Sequencer::prepare(double sampleRate) noexcept
     startRequest_ = false;
     numOffs_ = 0;
     blockStart_ = clock_ = 0;
+    for (auto& h : held_)
+        h.used = false;
+}
+
+void Sequencer::setNoteRoot(int scene, int track, int root) noexcept
+{
+    noteRoot_[static_cast<std::size_t>(scene & kSceneMask)][static_cast<std::size_t>(track & kTrackMask)] =
+        static_cast<std::int8_t>(std::clamp(root, -1, 127));
+}
+
+void Sequencer::setNoteGate(int scene, int track, bool held) noexcept
+{
+    noteGate_[static_cast<std::size_t>(scene & kSceneMask)][static_cast<std::size_t>(track & kTrackMask)] =
+        held ? std::uint8_t {1} : std::uint8_t {0};
 }
 
 void Sequencer::setSwing(int percent) noexcept
@@ -114,6 +130,8 @@ void Sequencer::clampOff(std::int32_t noteId, std::int64_t at) noexcept
 
 void Sequencer::setRecordArmed(bool armed) noexcept
 {
+    if (armed_ && ! armed)
+        flushHeld(); // the pass ends: held notes close here
     if (armed_ != armed)
         clearSuppress();
     armed_ = armed;
@@ -245,6 +263,7 @@ void Sequencer::collect(const BlockContext& ctx, const BlockBuffers::Timing& tim
     if (! playing_)
     {
         flushOffs(router, 0, true); // stop / pause: every note the sequencer started ends now
+        flushHeld(); // a held recording note ends at the stop (its length closes here)
         if (! ctx.playing && ! preCount_)
             clearSuppress(); // stop ends the pass (the count-in keeps a hit recorded onto step 1)
         return;
@@ -270,10 +289,15 @@ void Sequencer::collect(const BlockContext& ctx, const BlockBuffers::Timing& tim
         boundary_ = true;
         boundaryFrame_ = b.frame;
         emit(prev_, p0, b.ppq, false, router, b.frame);
+        emitNotes(prev_, p0, b.ppq, router, b.frame);
         emit(cur_, b.ppq, p1, true, router, kBlockFrames);
+        emitNotes(cur_, b.ppq, p1, router, kBlockFrames);
     }
     else
+    {
         emit(cur_, p0, p1, true, router, kBlockFrames);
+        emitNotes(cur_, p0, p1, router, kBlockFrames);
+    }
 }
 
 // The switcher's pass start moves forward by whole passes at every wrap (ScenePatternSwitcher.h, boundary contract):
@@ -300,6 +324,61 @@ Sequencer::Where Sequencer::follow(const BlockContext& ctx, const BlockBuffers::
         w.first = false;
     }
     return w;
+}
+
+// The pattern notes ("as played") of the same segment the steps played in: their exact starts (the grid's swing
+// and a step's offset are not re-applied), gated by their own length. A note past the pattern's end is hidden
+// (it comes back with the length, v1 semantics).
+void Sequencer::emitNotes(const Where& w, double a, double b, notes::NoteRouter& router, int frameEnd) noexcept
+{
+    const PatternData* pd = installed(w.scene, w.pattern);
+    if (pd == nullptr || pd->notes.empty())
+        return;
+    const double tickPpq = kStepPpq / model::kNoteTicksPerStep; // one tick in PPQ
+    const double lo = a - kEpsPpq, hi = b - kEpsPpq;
+    const int len = pd->length > 0 ? pd->length : 1;
+    const double p0 = p0_, ppf = ppf_;
+    // Notes are sorted by start: the first one that can still sound into the window (a longer note before it may
+    // reach in) — an over-estimate of one step back per 120-tick length would do; the simple scan from the window's
+    // start minus the longest note is exact and cheap (notes ≤ kMaxNotes, sorted).
+    std::size_t i = 0;
+    const int reach = static_cast<int>(std::max(0.0, std::floor((lo - w.start) / tickPpq)));
+    while (i < pd->notes.size() && pd->notes[i].start + model::kMaxNoteTicks <= reach)
+        ++i;
+    for (; i < pd->notes.size(); ++i)
+    {
+        const auto& n = pd->notes[i];
+        const double at = w.start + n.start * tickPpq;
+        if (at >= hi)
+            break;
+        const int maxStart = len * model::kNoteTicksPerStep;
+        if (n.start >= maxStart)
+            continue; // hidden: beyond the pattern's length
+        const double end = at + std::min<int>(n.length, maxStart - n.start) * tickPpq;
+        if (end <= lo)
+            continue; // sounded before the window
+        const int frame = frameAt(at, p0, ppf);
+        if (frame >= frameEnd)
+            continue; // the old pattern's events stop before the boundary frame
+        notes::NoteEvent e {};
+        e.track = n.track;
+        e.velocity = n.velocity;
+        e.kind = notes::NoteKind::On;
+        e.source = notes::NoteSource::Sequencer;
+        e.frame = static_cast<std::uint8_t>(frame);
+        e.ducks = true;
+        e.keyed = true; // the note plays exactly its key (MidiOutGen skips the track's NOTE chord)
+        e.key = n.note;
+        e.noteId = router.newNoteId();
+        if (! router.push(e))
+        {
+            ++routerDropped_;
+            continue;
+        }
+        ++pushed_;
+        const auto frames = std::llround((end - at) / ppf);
+        scheduleOff(n.track, e.noteId, blockStart_ + frame + (frames < 1 ? 1 : frames), router);
+    }
 }
 
 void Sequencer::emit(const Where& w, double a, double b, bool current, notes::NoteRouter& router, int frameEnd) noexcept
@@ -362,6 +441,11 @@ void Sequencer::emit(const Where& w, double a, double b, bool current, notes::No
             const int frame = frameAt(at, p0, ppf); // the switcher's rounding (boundary contract)
             if (frame >= frameEnd)
                 continue; // the old pattern's events stop before the boundary frame
+            // A note track's step that starts a note stays silent: the notes are its sound (a PARAM cell keeps
+            // applying its locks).
+            if ((pd->noteTracks >> t & 1u) != 0 && c.kind != notes::NoteKind::LockOnly
+                && (pd->noteStarts[static_cast<std::size_t>(t)] >> s & 1u) != 0)
+                continue;
             notes::NoteEvent e {};
             e.track = static_cast<std::uint8_t>(t);
             e.velocity = c.velocity;
@@ -413,7 +497,8 @@ void Sequencer::onLiveHit(const notes::NoteEvent& e, bool pitched) noexcept
         // recorded onto step 1 of the first pass, which starts at PPQ 0.
         const Where first {cur_.scene, cur_.pattern, 0.0, 0, true};
         const double hit = p0_ + (e.frame + e.recordFrames) * ppf_; // where it was heard
-        record(track, e.velocity, hit, first, true, EngineEvent::kOriginLive, pitch);
+        record(track, e.velocity, hit, first, true, EngineEvent::kOriginLive, pitch,
+               e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId);
         return;
     }
     if (! playing_)
@@ -435,14 +520,16 @@ void Sequencer::onLiveHit(const notes::NoteEvent& e, bool pitched) noexcept
     const bool before = boundary_ && at < boundaryFrame_; // recorded into the old pattern's grid
     if (! before && hasOlder_ && cur_.first && hit < cur_.start - kEpsPpq)
     {
-        record(track, e.velocity, hit, older_, false, origin, pitch); // heard before the switch
+        record(track, e.velocity, hit, older_, false, origin, pitch,
+               e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId); // heard before the switch
         return;
     }
-    record(track, e.velocity, hit, before ? prev_ : cur_, ! before, origin, pitch);
+    record(track, e.velocity, hit, before ? prev_ : cur_, ! before, origin, pitch,
+           e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId);
 }
 
 void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, bool current, std::uint8_t origin,
-                       RecordPitch pitch) noexcept
+                       RecordPitch pitch, int key, std::int32_t noteId) noexcept
 {
     const PatternData* pd = installed(w.scene, w.pattern);
     const int len = pd != nullptr && pd->length > 0 ? pd->length : kDefaultLength;
@@ -481,5 +568,107 @@ void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, b
             suppressNext_[static_cast<std::size_t>(track)] |= bit;
     }
     push(EngineEvent::Kind::RecordedHit, track, trackStep, velocity, q.offset24, origin, pitch, w.scene, w.pattern);
+
+    // The note itself, when this is a note track: exact ticks (the step above is its approximation). A held pad
+    // (GATE / TOGGLE) or a MIDI note holds until its Off; a ONE SHOT pad sounds the step's length.
+    const int root = noteRoot_[static_cast<std::size_t>(w.scene)][static_cast<std::size_t>(track)];
+    if (root < 0)
+        return;
+    const int note = key >= 0 ? std::clamp(key, 0, 127) : std::clamp(root + pitch.semitones, 0, 127);
+    const int startTick = tickAt(pos);
+    const auto& gates = noteGate_[static_cast<std::size_t>(w.scene)];
+    if (gates[static_cast<std::size_t>(track)] == 0 || origin == EngineEvent::kOriginRepeat)
+    {
+        pushNote(track, note, velocity, startTick, model::kNoteTicksPerStep, q.step, q.offset24, origin, w.scene,
+                 w.pattern);
+        return;
+    }
+    int slot = -1;
+    for (int i = 0; i < kMaxHeldNotes; ++i)
+        if (! held_[static_cast<std::size_t>(i)].used)
+        {
+            slot = i;
+            break;
+        }
+    if (slot < 0)
+    {
+        pushNote(track, note, velocity, startTick, model::kNoteTicksPerStep, q.step, q.offset24, origin, w.scene,
+                 w.pattern); // the hold table is full: record the step's length
+        return;
+    }
+    auto& h = held_[static_cast<std::size_t>(slot)];
+    h.used = true;
+    h.noteId = noteId;
+    h.track = static_cast<std::uint8_t>(track);
+    h.note = static_cast<std::uint8_t>(note);
+    h.velocity = static_cast<std::uint8_t>(velocity);
+    h.startPpq = hitPpq;
+    h.startTick = startTick;
+    h.scene = w.scene;
+    h.patternIndex = w.pattern;
+    h.pass = w.pass;
+    h.first = w.first;
+    h.pattern = pd;
+}
+
+void Sequencer::closeHeld(int index, double endPpq) noexcept
+{
+    auto& h = held_[static_cast<std::size_t>(index)];
+    int length = static_cast<int>(std::llround((endPpq - h.startPpq) / kStepPpq * model::kNoteTicksPerStep));
+    length = std::clamp(length, 1, model::kMaxNoteTicks - h.startTick);
+    pushNote(h.track, h.note, h.velocity, h.startTick, length,
+             std::min(h.startTick / model::kNoteTicksPerStep, core::kStepsPerPattern - 1), 0,
+             EngineEvent::kOriginLive, h.scene, h.patternIndex);
+    h.used = false;
+}
+
+void Sequencer::flushHeld() noexcept
+{
+    for (int i = 0; i < kMaxHeldNotes; ++i)
+        if (held_[static_cast<std::size_t>(i)].used)
+            closeHeld(i, p0_);
+}
+
+void Sequencer::onLiveOff(const notes::NoteEvent& e) noexcept
+{
+    if (! armed_ || ! playing_ || preCount_)
+        return;
+    const int track = e.track & kTrackMask;
+    for (int i = kMaxHeldNotes - 1; i >= 0; --i) // the newest held note of this track ends
+    {
+        const auto& h = held_[static_cast<std::size_t>(i)];
+        if (h.used && h.track == track
+            && (e.noteId == notes::kNoNote || h.noteId == e.noteId || h.note == e.key))
+        {
+            closeHeld(i, p0_ + e.frame * ppf_);
+            return;
+        }
+    }
+}
+
+void Sequencer::pushNote(int track, int note, int velocity, int startTick, int lengthTick, int step, int offset24,
+                         std::uint8_t origin, int scene, int pattern) noexcept
+{
+    if (events_ == nullptr)
+        return;
+    EngineEvent e;
+    e.kind = EngineEvent::Kind::RecordedNote;
+    e.track = static_cast<std::uint8_t>(track & kTrackMask);
+    e.step = static_cast<std::uint8_t>(step & (core::kStepsPerPattern - 1));
+    e.value = static_cast<std::int16_t>(velocity);
+    e.offset24 = static_cast<std::int8_t>(offset24);
+    e.origin = origin;
+    e.scene = static_cast<std::int8_t>(scene);
+    e.pattern = static_cast<std::int8_t>(pattern);
+    e.note = static_cast<std::uint8_t>(note);
+    e.noteStart = static_cast<std::uint16_t>(startTick);
+    e.noteLength = static_cast<std::uint16_t>(lengthTick);
+    events_->pushEvent(e);
+}
+
+int Sequencer::tickAt(double posSteps) noexcept
+{
+    const auto tick = static_cast<int>(std::llround(posSteps * model::kNoteTicksPerStep));
+    return std::clamp(tick, 0, model::kMaxNoteTicks - 1);
 }
 } // namespace engine::seq

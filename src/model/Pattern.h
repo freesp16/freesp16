@@ -40,6 +40,28 @@ struct StepLock
 
 using TrackSteps = std::array<StepCell, core::kStepsPerPattern>;
 
+// One recorded / entered note ("as played", plan §4.1; ported from v1 MidiNote): its exact start within the
+// pattern, so playback does not re-apply the grid's swing or a step's offset. Ticks: 480 a quarter, 120 a step
+// (1/16); a 64-step pattern spans 7680 ticks.
+inline constexpr int kNoteTicksPerQuarter = 480;
+inline constexpr int kNoteTicksPerStep = 120;
+inline constexpr int kMaxNoteTicks = base::kStepsPerPattern * kNoteTicksPerStep;
+
+struct Note // 8 bytes; ≤ 1024 a pattern
+{
+    std::uint8_t track = 0;      // 0–15
+    std::uint8_t note = 60;      // 0–127 (C5 in the catalogue's C0 = 0 convention)
+    std::uint8_t velocity = 100; // 1–127
+    std::uint16_t start = 0;     // ticks from the pattern's start
+    std::uint16_t length = kNoteTicksPerStep; // ticks, ≥ 1
+    friend bool operator== (const Note&, const Note&) = default;
+    // The order notes are kept in: by start, then track, then pitch.
+    static bool before(const Note& a, const Note& b) noexcept
+    {
+        return std::tuple(a.start, a.track, a.note) < std::tuple(b.start, b.track, b.note);
+    }
+};
+
 struct Pattern
 {
     int length = 16; // 4–64 (A p.83); files may hold 1–64
@@ -52,6 +74,7 @@ struct Pattern
     // XFADER: the tracks in the crossfader's group B (the others are in A); a pattern never set: 9–16 in B.
     std::array<bool, core::kTracks> xfadeB {false, false, false, false, false, false, false, false,
                                             true,  true,  true,  true,  true,  true,  true,  true};
+    std::vector<Note> notes {};                     // sorted by (start, track, note), no duplicates
     Unknown unknown {};
     friend bool operator== (const Pattern&, const Pattern&) = default;
 
@@ -68,5 +91,8 @@ struct Pattern
     const StepLock* lock(int step, int track, LockSlot slot) const noexcept;
     void setLock(StepLock lock);
     bool clearLock(int step, int track, LockSlot slot);
+    // Restores the notes' invariants in place (after a load or a bulk edit): drop out-of-range, clip lengths,
+    // sort by (start, track, note), drop duplicates.
+    void sanitizeNotes();
 };
 } // namespace model

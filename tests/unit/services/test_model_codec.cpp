@@ -259,3 +259,21 @@ TEST_CASE("model codec: a PLUGIN track's preset reference is plugin field 5; non
     t.plugin.preset.clear();
     CHECK(toCbor(t).find(26)->find(5) == nullptr); // a file of a build before presets reads the same
 }
+
+TEST_CASE("model codec: pattern notes round-trip sparse and exact", "[services][codec][notes]")
+{
+    auto p = model::newProject();
+    auto& notes = p->scenes[2].patterns[3].notes;
+    notes = {{0, 60, 100, 0, 120}, {1, 64, 90, 240, 60}, {15, 48, 20, 7560, 120}};
+    const auto bytes = cbor::encode(toCbor(*p));
+    auto back = std::make_unique<model::Project>();
+    DecodeReport report;
+    fromCbor(cbor::decode(bytes).value(), *back, report, "project");
+    CHECK(report.warnings.empty());
+    CHECK(back->scenes[2].patterns[3].notes == notes);
+    // The first note is fully at its defaults: it is still stored (a note must exist), the others sparsely.
+    const auto alone = cbor::encode(toCbor(model::Pattern{}));
+    model::Pattern one;
+    one.notes.push_back({});
+    CHECK(cbor::encode(toCbor(one)).size() > alone.size());
+}

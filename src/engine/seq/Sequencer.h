@@ -89,11 +89,17 @@ public:
     void setRecordQuantize(model::QuantizeUnit q) noexcept { quantize_ = q; }
     void setPadStartsSequence(bool on) noexcept { padStarts_ = on; }
     void setErase(int track, bool held) noexcept; // SEQ-046
+    // Notes ("as played"): which tracks play them (root −1 = not a note track; else the absolute root note the
+    // pads play from) and whether a live note holds until its Off (a GATE / TOGGLE pad or MIDI in) or plays the
+    // track's step length at once (ONE SHOT).
+    void setNoteRoot(int scene, int track, int root) noexcept;
+    void setNoteGate(int scene, int track, bool held) noexcept;
 
     // Emits the due Offs and every step event whose time ∈ [p0, p1), split at the switch boundary (old pattern
     // before, new after). `timing` = BlockBuffers::timing (from the switcher and the transport).
     void collect(const BlockContext&, const BlockBuffers::Timing& timing, notes::NoteRouter&) noexcept;
     void onLiveHit(const notes::NoteEvent&, bool pitched) noexcept override; // record capture → EngineEvent
+    void onLiveOff(const notes::NoteEvent&) noexcept override; // closes a held note's length
     // The ratchet stage (engine/seq/PerfStage.h) pairs its repeats through these: a step event of this block's gate
     // in frames (0 = ungated), an Off for `noteId` at absolute frame `at`, and the step's own Off moved earlier (to
     // the first repeat: one key never overlaps itself).
@@ -152,7 +158,17 @@ private:
     Where follow(const BlockContext& ctx, const BlockBuffers::Timing& timing) const noexcept;
     void emit(const Where& w, double a, double b, bool current, notes::NoteRouter& router, int frameEnd) noexcept;
     void record(int track, int velocity, double hitPpq, const Where& w, bool current,
-                std::uint8_t origin = EngineEvent::kOriginLive, RecordPitch pitch = {}) noexcept;
+                std::uint8_t origin = EngineEvent::kOriginLive, RecordPitch pitch = {}, int key = -1,
+                std::int32_t noteId = notes::kNoNote) noexcept;
+    // The pattern's notes ("as played") of one segment: exact starts, their own lengths, hidden past the length.
+    void emitNotes(const Where& w, double a, double b, notes::NoteRouter& router, int frameEnd) noexcept;
+    // Closes the held note `index` at `endPpq`: EngineEvent::RecordedNote with the measured length.
+    void closeHeld(int index, double endPpq) noexcept;
+    void flushHeld() noexcept; // every held note ends now (stop / disarm): its length closes at this block's start
+    void pushNote(int track, int note, int velocity, int startTick, int lengthTick, int step, int offset24,
+                  std::uint8_t origin, int scene, int pattern) noexcept;
+    // The tick a hit at `posSteps` (0 ≤ pos < length) records at (already quantised; ticks, 120 = one step).
+    static int tickAt(double posSteps) noexcept;
     void push(EngineEvent::Kind kind, int track, int step, int value, int offset24,
               std::uint8_t origin = EngineEvent::kOriginLive, RecordPitch pitch = {}, int scene = -1,
               int pattern = -1) noexcept;
@@ -193,5 +209,23 @@ private:
 
     std::array<PendingOff, kMaxPendingOffs> offs_ {};
     int numOffs_ = 0;
+
+    // Notes: the tracks' absolute roots (−1 = not a note track) and whether a live note holds until its Off.
+    std::array<std::array<std::int8_t, kTracks>, kScenes> noteRoot_ {};
+    std::array<std::array<std::uint8_t, kTracks>, kScenes> noteGate_ {};
+    struct HeldNote
+    {
+        bool used = false;
+        std::uint8_t track = 0, note = 60, velocity = 100;
+        std::int32_t noteId = notes::kNoNote; // the router's id of the live On (its Off ends the note)
+        double startPpq = 0.0;  // where it was heard (this pass's timeline)
+        int startTick = 0;      // the recorded start (already quantised)
+        const PatternData* pattern = nullptr;
+        int scene = 0, patternIndex = 0;
+        long long pass = 0;
+        bool first = true;
+    };
+    static constexpr int kMaxHeldNotes = 32; // lint-ok: 16 tracks, 2 held notes each
+    std::array<HeldNote, kMaxHeldNotes> held_ {};
 };
 } // namespace engine::seq

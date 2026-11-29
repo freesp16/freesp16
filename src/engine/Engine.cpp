@@ -116,6 +116,8 @@ void Engine::installScene(const scene::SceneImage& im) noexcept
         lfos_.setParams(s, t, tr.lfo);
         perf_.setRetrig(s, t, tr.retrig.count, tr.retrig.speedIndex);
         sequencer_.setGateSteps(s, t, tr.gateSteps);
+        sequencer_.setNoteRoot(s, t, notes::isNoteTrack(tr.type) ? tr.midiScaleRoot : -1);
+        sequencer_.setNoteGate(s, t, notes::isNoteTrack(tr.type) && tr.triggerMode != model::TriggerMode::OneShot);
         sequencer_.setTrackOffset(s, t, tr.offset24);
         const core::Scope ts = core::Scope::ofTrack(core::SceneIndex {s}, core::TrackIndex {t});
         outputs_.set(mix::RoutingParam::OutAssign, ts, tr.outAssign);

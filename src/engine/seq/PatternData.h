@@ -40,6 +40,17 @@ struct StepCell // velocity 0 = empty step (SEQ-010)
 };
 static_assert(sizeof(StepCell) == 8, "a step cell is 8 bytes");
 
+// The engine's copy of a pattern note ("as played", model::Note; ticks, 120 = one step). Notes play at their exact
+// start (the grid's swing and a step's offset are not re-applied); a note track's step that starts a note stays
+// silent (its sound is the notes; noteStarts drives the suppression).
+struct PodNote
+{
+    std::uint8_t track = 0, note = 60, velocity = 100;
+    std::uint8_t pad = 0;                    // unused (alignment); keep 0
+    std::uint16_t start = 0, length = 120;   // ticks from the pattern's start
+};
+static_assert(sizeof(PodNote) == 8);
+
 struct PatternData
 {
     std::uint8_t length = 16;          // lint-ok: model default; 1–64 steps (the UI enforces 4–64, A p.83)
@@ -50,6 +61,9 @@ struct PatternData
     std::array<std::uint8_t, core::kTracks> trackLength {};
     std::array<std::array<StepCell, core::kTracks>, core::kStepsPerPattern> cells {}; // [step][track]
     std::span<const notes::LockSet> locks {};
+    std::span<const PodNote> notes {};                        // sorted by (start, track, note)
+    std::array<std::uint64_t, base::kTracks> noteStarts {};   // bit s = a note of track t starts in step s
+    std::uint16_t noteTracks = 0;                             // bit t = track t is a note track (MIDI / AS-1)
 
     const notes::LockSet* lockOf(const StepCell& c) const noexcept
     {
@@ -58,8 +72,9 @@ struct PatternData
 };
 
 // Message thread (allocates). Lengths outside 1–64 are clamped; Off cells are empty; locks of an empty step are kept
-// (a PARAM step needs a trigger to carry them, so they do nothing until one is set).
-const PatternData* buildPattern(const model::Pattern&);
+// (a PARAM step needs a trigger to carry them, so they do nothing until one is set). `noteTracks`: bit t = track t
+// plays its notes instead of a step that starts one (noteStarts; the types of the scene's tracks).
+const PatternData* buildPattern(const model::Pattern&, std::uint16_t noteTracks = 0);
 // Frees an object buildPattern made (message thread; the retire queue calls it after the grace period).
 void destroyPattern(const void* object) noexcept;
 // The masks of a model pattern's per-track flags (bit t = track t).

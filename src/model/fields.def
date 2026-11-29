@@ -208,6 +208,14 @@ APP_FIELD(StepLock, value,  4, "")
 APP_FIELD(StepLock, change, 5, "")
 APP_MODEL_END(StepLock)
 
+APP_MODEL_STRUCT(Note)
+APP_FIELD(Note, track,   1, "")
+APP_FIELD(Note, note,    2, "")
+APP_FIELD(Note, velocity, 3, "")
+APP_FIELD(Note, start,   4, "")
+APP_FIELD(Note, length,  5, "")
+APP_MODEL_END(Note)
+
 APP_MODEL_STRUCT(Pattern)
 APP_FIELD(Pattern, length,     1, "")
 APP_FIELD(Pattern, trackMutes, 2, "")
@@ -216,6 +224,7 @@ APP_FIELD(Pattern, cells,      4, "")
 APP_FIELD(Pattern, locks,      5, "")
 APP_FIELD(Pattern, trackLength, 7, "") // TRACK LENGTH: 0 = the pattern's length
 APP_FIELD(Pattern, xfadeB,     6, "") // XFADER: the tracks in group B
+APP_FIELD(Pattern, notes,      8, "")
 APP_MODEL_END(Pattern)
 
 APP_MODEL_STRUCT(SceneRouting)

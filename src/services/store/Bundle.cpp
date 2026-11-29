@@ -306,6 +306,11 @@ Result<OpenedProject> openBundle(const fs::path& bundle, const OpenOptions& opti
     for (auto& h : helpers)
         h.join();
 
+    // The notes' invariants (sorted, in range) are a load-time fix-up, not part of the file contract.
+    for (auto& scene : out.project->scenes)
+        for (auto& pattern : scene.patterns)
+            pattern.sanitizeNotes();
+
     for (auto& part : parts)
     {
         if (! part.newer.empty())

@@ -17,6 +17,7 @@ struct PatternObject final : PatternData
     std::vector<notes::LockSet> sets;  // rt-ok: message-thread builder storage
     std::vector<float> values;         // rt-ok: message-thread builder storage
     std::vector<std::uint8_t> change;  // rt-ok: message-thread builder storage
+    std::vector<PodNote> noteStorage;  // rt-ok: message-thread builder storage
 };
 
 constexpr int slot(model::LockSlot s) noexcept { return static_cast<int>(s); }
@@ -31,13 +32,14 @@ std::uint16_t trackMask(std::span<const bool, core::kTracks> flags) noexcept
     return m;
 }
 
-const PatternData* buildPattern(const model::Pattern& in)
+const PatternData* buildPattern(const model::Pattern& in, std::uint16_t noteTracks)
 {
     auto* p = new PatternObject; // rt-ok: message-thread builder (the swap's object)
     PatternData& d = *p;
     d.length = static_cast<std::uint8_t>(std::clamp(in.length, 1, core::kStepsPerPattern));
     d.trackMutes = trackMask(in.trackMutes);
     d.trackSolos = trackMask(in.trackSolos);
+    d.noteTracks = noteTracks;
 
     // One LockSet per locked (step, track): the model keeps its locks sorted by (step, track, slot).
     std::array<std::array<std::uint16_t, core::kTracks>, core::kStepsPerPattern> index {};
@@ -105,6 +107,25 @@ const PatternData* buildPattern(const model::Pattern& in)
                                                     : notes::NoteKind::On;
             d.triggerMask[static_cast<std::size_t>(t)] |= std::uint64_t {1} << s;
         }
+
+    // The notes ("as played"): exact starts, the step grid untouched. noteStarts marks the step a note starts in
+    // (a note track's step there stays silent: the notes are its sound).
+    p->noteStorage.reserve(in.notes.size()); // rt-ok: message-thread builder
+    for (const auto& n : in.notes)
+    {
+        if (n.track >= base::kTracks || n.velocity == 0 || n.length == 0 || n.start >= model::kMaxNoteTicks)
+            continue;
+        auto& pod = p->noteStorage.emplace_back();
+        pod.track = n.track;
+        pod.note = n.note;
+        pod.velocity = n.velocity;
+        pod.start = n.start;
+        pod.length = n.length;
+        const int step = n.start / model::kNoteTicksPerStep;
+        if (step < base::kStepsPerPattern)
+            d.noteStarts[static_cast<std::size_t>(n.track)] |= std::uint64_t {1} << step;
+    }
+    d.notes = std::span<const PodNote>(p->noteStorage.data(), p->noteStorage.size());
     return p;
 }
 
