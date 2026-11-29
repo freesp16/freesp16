@@ -3,15 +3,15 @@
 // Sixteen profile's fixes (FX-680/681/682, FX-780/781/782), exact integer echo positions, the parameter laws (free and
 // SYNC times with their clamps, feedback, filter steps), spread / ping-pong, the parameter catalogue and texts, and the
 // memory each instance and the 34-slot bank pre-allocate.
-#include "tests/unit/fx/FxTestUtil.h"
+#include "unit/fx/FxTestUtil.h"
 
-#include "engine/fx/FxShell.h"
-#include "engine/fx/effects/InsertDelay.h"
-#include "engine/fx/effects/Reverb.h"
-#include "engine/fx/effects/SendDelay.h"
+#include "fx/FxShell.h"
+#include "fx/effects/InsertDelay.h"
+#include "fx/effects/Reverb.h"
+#include "fx/effects/SendDelay.h"
 
-#include <catch2/catch_approx.hpp>
-#include <catch2/catch_test_macros.hpp>
+#include <catch_amalgamated.hpp>
+#include <catch_amalgamated.hpp>
 
 #include <cmath>
 #include <cstdio>
@@ -20,11 +20,11 @@
 #include <string>
 #include <vector>
 
-using namespace engine::fx;
+using namespace ::fx;
 
 namespace
 {
-constexpr int N = engine::kBlockFrames;
+constexpr int N = base::kBlockFrames;
 
 template <typename E> std::unique_ptr<E> make(double fs, std::initializer_list<std::pair<int, float>> knobs,
                                              std::uint32_t quirks = kQuirkProfileSixteen, bool sync = false)
@@ -300,7 +300,7 @@ TEST_CASE("fx.delayBus: Sixteen fixes vs the Reference profile (FX-780/781/782)"
 
 TEST_CASE("fx.delay / fx.delayBus: ParamSpecs, defaults and texts (FX-067/092/093/094)", "[fx][delay][delayBus]")
 {
-    const auto& reg = core::builtinParams();
+    const auto& reg = fxtest::rows();
     for (auto id : {"fx1.delay.time", "fx2.delay.feedback", "fx1.delay.hiCut", "fx1.delay.mix", "fx1.delay.sync",
                     "fx1.delay.time.div", "send.delayBus.time", "master.delayBus.spread", "send.delayBus.loCut",
                     "send.delayBus.sync", "master.delayBus.time.div", "send.reverb.preDelay", "master.reverb.damping"})
@@ -309,28 +309,28 @@ TEST_CASE("fx.delay / fx.delayBus: ParamSpecs, defaults and texts (FX-067/092/09
         CHECK(reg.find(id) != nullptr);
     }
     CHECK(reg.find("fx1.delay.loCut") == nullptr); // F075: never read, no knob
-    CHECK(reg.find("fx1.delay.time")->lockable);
-    CHECK(! reg.find("send.delayBus.time")->lockable);
-    CHECK(reg.find("fx1.delay.time")->defaultValue == 49.0f / 99.0f);
-    CHECK(reg.find("fx1.delay.feedback")->defaultValue == 0.7f);
-    CHECK(reg.find("fx1.delay.mix")->defaultValue == 0.0f);
-    CHECK(reg.find("send.delayBus.mix")->defaultValue == 1.0f);
-    CHECK(reg.find("master.delayBus.mix")->defaultValue == 0.5f);
-    CHECK(reg.find("send.delayBus.time")->defaultValue == 490.0f / 3990.0f);
+    CHECK(reg.at("fx1.delay.time").lockable);
+    CHECK(! reg.at("send.delayBus.time").lockable);
+    CHECK(reg.at("fx1.delay.time").defaultValue == 49.0f / 99.0f);
+    CHECK(reg.at("fx1.delay.feedback").defaultValue == 0.7f);
+    CHECK(reg.at("fx1.delay.mix").defaultValue == 0.0f);
+    CHECK(reg.at("send.delayBus.mix").defaultValue == 1.0f);
+    CHECK(reg.at("master.delayBus.mix").defaultValue == 0.5f);
+    CHECK(reg.at("send.delayBus.time").defaultValue == 490.0f / 3990.0f);
     char buf[32];
-    reg.find("fx1.delay.time")->format(49.0f / 99.0f, buf, sizeof buf);
+    reg.at("fx1.delay.time").format(49.0f / 99.0f, buf, sizeof buf);
     CHECK(std::string(buf) == "500 ms");
-    reg.find("fx1.delay.time.div")->format(0.4f, buf, sizeof buf);
+    reg.at("fx1.delay.time.div").format(0.4f, buf, sizeof buf);
     CHECK(std::string(buf) == "1/2");
-    reg.find("master.delayBus.time.div")->format(1.0f, buf, sizeof buf);
+    reg.at("master.delayBus.time.div").format(1.0f, buf, sizeof buf);
     CHECK(std::string(buf) == "8/1");
-    reg.find("fx1.delay.hiCut")->format(1.0f, buf, sizeof buf);
+    reg.at("fx1.delay.hiCut").format(1.0f, buf, sizeof buf);
     CHECK(std::string(buf) == "20.0 kHz");
-    reg.find("send.delayBus.loCut")->format(0.25f, buf, sizeof buf);
+    reg.at("send.delayBus.loCut").format(0.25f, buf, sizeof buf);
     CHECK(std::string(buf) == "112 Hz");
-    reg.find("send.delayBus.loCut")->format(0.0f, buf, sizeof buf);
+    reg.at("send.delayBus.loCut").format(0.0f, buf, sizeof buf);
     CHECK(std::string(buf) == "OFF");
-    reg.find("fx1.delay.feedback")->format(0.7f, buf, sizeof buf);
+    reg.at("fx1.delay.feedback").format(0.7f, buf, sizeof buf);
     CHECK(std::string(buf) == "70 %");
 }
 

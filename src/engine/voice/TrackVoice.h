@@ -2,8 +2,8 @@
 // release-tail voice for click-free retrigger). Real-time: everything but prepare() is
 // noexcept, allocation-free and lock-free; state is fixed-size members.
 //
-// Per block (the caller is TrackSource):
-//   1  setSample(slot content)            the track's SampleBuffer (SwapSlot::TrackSample); a change fades out the
+// Per block (the caller is the track's sample source):
+//   1  setSample(slot content)            the track's SampleBuffer (its swap slot); a change fades out the
 //                                         sounding note (2 ms) and plays later triggers from the new buffer
 //   2  update(params) / setModCents(…)    knob changes and modulation for the sounding note (pitch: once per block)
 //   3  start(…) / stop(…) per event       queued at their frame (0–63), applied in frame order by render()
@@ -28,7 +28,7 @@
 // ahead into the stretch tail (the stretcher cannot be shared with a tail head).
 #pragma once
 
-#include "engine/EngineApi.h"
+#include "engine/Block.h"
 #include "engine/voice/VoiceHead.h"
 #include "engine/voice/stretch/VoiceStretch.h"
 
@@ -80,6 +80,11 @@ public:
     // and every block the transport tempo and the sample's BPM (0 = unknown, PLY-031 estimate).
     void attachStretch(stretch::StretcherBank* bank, int lane) noexcept { stretch_.attach(bank, lane); }
     void setTempo(double projectBpm, float sampleBpm) noexcept { stretch_.setTempo(projectBpm, sampleBpm); }
+    // The MASTER TEMPO starts this block's queue (and a start deferred from the last block) will ask to prime, and
+    // the engine's grant for them (block start, before the render; see StretcherBank::grantPrimes).
+    int masterTempoStarts() const noexcept;
+    void grantPrimes(int n) noexcept { stretch_.setGrants(n); }
+    bool hasSampleForStarts() const noexcept { return ! bypass_ && sample_ != nullptr; } // a start can sound
 
     // Writes 64 frames of the main voice (pre-envelope) to dst, adds the faded tails into tail.
     void render(float* dstL, float* dstR, float* tailL, float* tailR) noexcept;
@@ -90,6 +95,7 @@ public:
         return main_.active || tail_.active || cut_.active || stretch_.tailActive();
     }
     bool mainActive() const noexcept { return main_.active; }
+    bool deferred() const noexcept { return deferred_; } // a MASTER TEMPO start waits for this block's render
     bool stretching() const noexcept { return stretch_.active(); }            // the main note runs a stretcher
     StretchMode playMode() const noexcept { return playMode_; }               // the main note's effective mode
     bool ended() const noexcept { return ended_; } // the non-looping region of the last note finished
