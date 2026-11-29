@@ -55,12 +55,14 @@ TEST_CASE("control table is consistent")
             REQUIRE(c.maxValue == 1023);
         if (c.kind == ControlKind::LampOnly)
             REQUIRE(c.lamp != LampKind::None);
-        if (c.group == 1)
+        if (c.group == 1 && c.reference)
             ++padModes;
         if (c.name.starts_with("ext."))
             REQUIRE_FALSE(c.reference);
     }
     REQUIRE(padModes == 4);
+    REQUIRE(info(Control::PadModeHotSlice).group == 1);
+    REQUIRE_FALSE(info(Control::PadModeHotSlice).reference);
     REQUIRE(info(Control::MainVolume).kind == ControlKind::Absolute);
     REQUIRE(kindName(ControlEvent::Kind::Pressure) == "pressure");
 }
