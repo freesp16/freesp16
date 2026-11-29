@@ -1,5 +1,7 @@
 #include "domain/Recorder.h"
 
+#include "domain/NoteEdits.h"
+
 #include "edit/CommandBus.h"
 #include "edit/Commands.h"
 #include "engine/EngineEvent.h"
@@ -26,6 +28,8 @@ void Recorder::begin()
 bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
 {
     using Kind = engine::EngineEvent::Kind;
+    if (e.kind == Kind::RecordedNote)
+        return onNote(e, scene, pattern);
     if (e.kind != Kind::RecordedHit && e.kind != Kind::ErasedStep)
         return false;
     if (e.scene >= 0 && e.pattern >= 0) // the pattern the engine recorded into (a hit heard before a switch)
@@ -49,6 +53,8 @@ bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
             cell.trig = model::Trig::Off;
             bus_.execute(std::make_unique<edit::SetStepCell>(at, cell));
         }
+        // The step's notes ("as played") go with their step (v1's erase: the whole step).
+        domain::clearNotesOfSteps(bus_, at, std::uint64_t {1} << step);
         ++erased_;
         return true;
     }
@@ -72,6 +78,61 @@ bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
         const double v = params::forLock(slot)->clamp(base + e.semitones);
         bus_.execute(std::make_unique<edit::SetStepLock>(at, slot, edit::SetStepLock::Lock {v}));
     }
+    ++recorded_;
+    return true;
+}
+
+// A recorded note ("as played"): its exact ticks go into the pattern; the step it starts in gets a FULL trigger
+// (the lamps and SCENE MANAGER read the grid). Overdub (v1): a note of the same pitch within a 1/32 replaces the
+// earlier one; if that one sat on another step and none is left there, the orphaned trigger is cleared.
+bool Recorder::onNote(const engine::EngineEvent& e, int scene, int pattern)
+{
+    if (e.scene >= 0 && e.pattern >= 0)
+    {
+        scene = e.scene;
+        pattern = e.pattern;
+    }
+    const base::SceneIndex s {((scene % base::kScenes) + base::kScenes) % base::kScenes};
+    const base::PatternIndex p {((pattern % base::kPatterns) + base::kPatterns) % base::kPatterns};
+    const base::TrackIndex t {e.track % base::kTracks};
+    const TrackPattern at {s.value(), p.value(), t.value()};
+    begin();
+
+    // Overdub: replace a same-pitch note played within a 1/32 (kReplayTicks) of this one; else add.
+    auto next = bus_.project().scenes[static_cast<std::size_t>(s.value())]
+                    .patterns[static_cast<std::size_t>(p.value())];
+    constexpr int kReplayTicks = model::kNoteTicksPerStep / 2;
+    model::Note note {static_cast<std::uint8_t>(t.value()), e.note,
+                      static_cast<std::uint8_t>(std::clamp<int>(e.value, 1, 127)),
+                      e.noteStart, e.noteLength};
+    const int replaced = domain::replacedNear(next, t.value(), note, kReplayTicks);
+    const int oldStart = replaced >= 0
+                             ? static_cast<int>(
+                                 next.notes[static_cast<std::size_t>(replaced)].start)
+                             : -1;
+    domain::insertOrReplace(next, t.value(), note, kReplayTicks);
+    // The step approximation: a FULL trigger on the note's step, unless that step already holds one of the track.
+    const int step = e.noteStart / model::kNoteTicksPerStep;
+    if (step >= 0 && step < base::kStepsPerPattern)
+    {
+        auto& cell = next.cells[static_cast<std::size_t>(t.value())][static_cast<std::size_t>(step)];
+        cell.trig = model::Trig::Full;
+        cell.velocity = note.velocity;
+        const int off24 = static_cast<int>(
+            std::clamp<int>((e.noteStart - step * model::kNoteTicksPerStep) * 24 / model::kNoteTicksPerStep, -23, 23));
+        cell.offset = static_cast<std::int8_t>(off24);
+        // The replaced note's orphaned step: when it moved to another step and none is left there, clear the cell.
+        if (replaced >= 0 && oldStart / model::kNoteTicksPerStep != step)
+        {
+            const int oldStep = oldStart / model::kNoteTicksPerStep;
+            bool left = false;
+            for (const auto& n : next.notes)
+                left = left || (n.track == note.track && n.start / model::kNoteTicksPerStep == oldStep);
+            if (! left)
+                next.cells[static_cast<std::size_t>(t.value())][static_cast<std::size_t>(oldStep)] = {};
+        }
+    }
+    bus_.execute(std::make_unique<edit::SetPatternNotes>(base::PatternIndex {p}, s, std::move(next)));
     ++recorded_;
     return true;
 }
