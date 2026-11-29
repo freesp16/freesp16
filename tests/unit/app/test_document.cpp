@@ -1,5 +1,6 @@
 // The open document across sessions: a new project at first start, save into Projects/, resume at the next start,
-// unsaved changes autosaved at shutdown and restored at the next start, resume=0 starting fresh.
+// unsaved changes autosaved at shutdown and restored at the next start, resume=0 starting fresh, and a standby's
+// checked write that keeps the project unsaved when it fails.
 #include "app/Document.h"
 
 #include "edit/Commands.h"
@@ -9,6 +10,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <filesystem>
+#include <fstream>
 
 namespace fs = std::filesystem;
 using params::ParamId;
@@ -111,4 +113,34 @@ TEST_CASE("document: resume=0 starts a new project, frame() settles the resume w
     d.start(0);
     CHECK(d.bundle().empty());
     CHECK(tempo(d) == model::Project {}.settings.tempo);
+}
+
+TEST_CASE("document: a standby writes the unsaved changes and checks it; a failed write keeps them for the next try",
+          "[app][document]")
+{
+    const auto dir = scratch("standby");
+    {
+        app::Document d(config(dir));
+        d.start(0);
+        setTempo(d, 101);
+        REQUIRE(d.save().ok());
+        setTempo(d, 157); // unsaved, younger than the autosave interval
+        const auto folder = dir / "System" / "autosave";
+        fs::remove_all(folder);
+        std::ofstream(folder) << "a file where the autosave folder goes";
+        const auto failed = d.prepareStandby();
+        REQUIRE_FALSE(failed.ok());
+        CHECK(failed.error().message == "Could not write the unsaved changes"); // the screen's text
+        CHECK(d.bus().dirty());
+        CHECK(tempo(d) == 157);
+
+        REQUIRE(fs::remove(folder));
+        REQUIRE(d.prepareStandby().ok());
+        CHECK(fs::exists(folder / "Untitled.sixteen"));
+        d.shutdown(); // nothing left to write
+    }
+    app::Document d(config(dir));
+    d.start(0);
+    CHECK(tempo(d) == 157);
+    CHECK(d.bus().dirty()); // restored, still unsaved
 }
