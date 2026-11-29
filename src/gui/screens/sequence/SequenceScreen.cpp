@@ -30,6 +30,7 @@
 #include "gui/widgets/ParamColumn.h"
 #include "gui/widgets/Segmented.h"
 #include "gui/widgets/StepGrid.h"
+#include "gui/widgets/PianoRoll.h"
 #include "gui/widgets/StepRuler.h"
 
 #include <algorithm>
@@ -88,9 +89,18 @@ public:
     void build(DrawList& dl, const UiContext& ctx) const override
     {
         const_cast<SequenceBody*>(this)->sync(ctx.nowMs);
-        const auto& m = model(ctx.nowMs);
-        StepGrid::draw(dl, ctx, m);
-        StepRuler::draw(dl, ctx, m);
+        const auto& v = view();
+        if (v.noteTrack)
+        {
+            rollModel(ctx.nowMs);
+            PianoRoll::draw(dl, ctx, roll_);
+        }
+        else
+        {
+            const auto& m = model(ctx.nowMs);
+            StepGrid::draw(dl, ctx, m);
+            StepRuler::draw(dl, ctx, m);
+        }
 
         SegmentedModel type {kTypes, triggerType(), 0, "TRIGGER TYPE", 0, focus_ == kType};
         Segmented::draw(dl, ctx, kTriggerType, type);
@@ -129,6 +139,8 @@ public:
         }
         if (e.control == sp16::Control::Selector && e.kind == Kind::Turn)
         {
+            if (view().noteTrack && rollSelected_ >= 0 && rollWheel(e.value))
+                return true; // the wheel cycles the tapped pitch row's notes
             if (editing_) // LENGTH: a step per detent, 1–64
                 stepLength(e.value);
             else // TRIGGER TYPE → LENGTH → BAR → CLEAR → QUANTIZE
@@ -141,7 +153,15 @@ public:
             return true;
         }
         if (touch::isTouch(e))
+        {
+            if (view().noteTrack && e.value == touch::kDrag)
+            {
+                const float y = touch::y(e);
+                if (y >= PianoRollModel::kInner.y && y < PianoRollModel::kPanel.y + PianoRollModel::kPanel.h)
+                    return rollMove(touch::x(e), y, ctx);
+            }
             return touchAt(e, ctx);
+        }
         return false;
     }
 
@@ -256,6 +276,189 @@ private:
             m.playFraction = v.playFraction;
         }
         return m;
+    }
+
+    // The roll's model: the whole pattern always in view; the pitch view persists in the body.
+    const PianoRollModel& rollModel(double nowMs) const
+    {
+        auto& r = roll_;
+        const auto& st = host_->state();
+        const auto& v = view();
+        r.lengthSteps = v.length;
+        r.notes = v.notes;
+        r.colour = theme::trackColour(padColour(*host_, st.selectedTrack));
+        r.muted = st.tracks[static_cast<std::size_t>((st.selectedTrack - 1) & (base::kTracks - 1))].muted;
+        // The fitted row height: the notes' range (two octaves from a C when they fit, v1's fit).
+        int low = 127, high = 0;
+        for (const auto& n : v.notes)
+        {
+            low = std::min(low, static_cast<int>(n.note));
+            high = std::max(high, static_cast<int>(n.note));
+        }
+        if (low > high)
+            low = 48, high = 84; // nothing yet: C3–B5's neighbourhood
+        high = std::min(127, std::max(high + 2, low + 23)); // at least two octaves, two notes of margin
+        low = std::max(0, low - 2);
+        r.fitRowH = roll_.gridRect().h / static_cast<float>(high - low + 1);
+        r.rowH = std::clamp(r.rowH, r.fitRowH, PianoRollModel::kMaxRowH);
+        r.topNote = std::clamp(r.topNote, r.rowH == r.fitRowH ? static_cast<float>(high) : r.topNote,
+                               127.0f); // fitted: top = the range's top
+        r.selected = rollSelected_;
+        r.playFraction = -1.0f;
+        if (st.playing && v.playStep > 0)
+            r.playFraction = (static_cast<float>(v.playStep - 1) + v.playFraction) / static_cast<float>(v.length);
+        (void) nowMs;
+        return r;
+    }
+
+    // ---- the roll's gestures (the user's spec) ----
+    //   tap on a note     selects it (the topmost of the segment); a second short tap removes it
+    //   tap on the empty  places a note at that row and step
+    //   drag a note       moves it (dy = the pitch, dx = the time)
+    //   a hold ≥ 500 ms   edit mode: the release keeps the note
+    //   drag the empty    pans the pitches
+    //   the keys' strip   press + drag up/down zooms the pitches about the finger
+    //   the velocity lane opens the MOTION tab (the velocity graph)
+    //   the wheel         cycles the tapped pitch row's notes (chords) while one is selected
+    bool rollTouch(const hal::ControlEvent& e, UiContext& ctx)
+    {
+        const float x = touch::x(e), y = touch::y(e);
+        const auto g = roll_.gridRect();
+        const auto keys = roll_.keysRect();
+        const auto lane = roll_.laneRect();
+        if (e.value == touch::kUp)
+        {
+            const bool shortTap = ctx.nowMs - touchMs_ < kLongPressMs;
+            if (rollZoom_)
+                rollZoom_ = false;
+            else if (! rollDrag_)
+            {
+                if (rollTouchNote_ >= 0)
+                {
+                    if (shortTap && ! rollHeld_)
+                    {
+                        if (rollSelected_ == rollTouchNote_)
+                            removeSelected(); // the second tap on the selected note removes it
+                        else
+                            selectNote(rollTouchNote_);
+                    }
+                }
+                else if (shortTap && y >= g.y && y < g.y + g.h && x >= g.x)
+                    addNoteAt(x, y);
+            }
+            rollTouchNote_ = -1;
+            rollDrag_ = rollHeld_ = false;
+            return true;
+        }
+        if (e.value != touch::kDown)
+            return false;
+        touchMs_ = ctx.nowMs;
+        touchX_ = x, touchY_ = y;
+        if (y >= lane.y) // the velocity lane: open the motion tab (the velocity graph)
+        {
+            (void) x;
+            host_->open("track.motion");
+            return true;
+        }
+        if (y >= keys.y && x < keys.x + keys.w) // the keys' strip: press + drag up/down zooms
+        {
+            rollZoom_ = true;
+            zoomRowH_ = roll_.rowH;
+            return true;
+        }
+        if (y >= g.y && x >= g.x && x < g.x + g.w)
+        {
+            rollTouchNote_ = roll_.pick(x, y);
+            rollTouchTick_ = rollTouchNote_ >= 0 ? roll_.notes[static_cast<std::size_t>(rollTouchNote_)].start : -1;
+            rollDrag_ = rollHeld_ = false;
+            if (rollTouchNote_ >= 0)
+                selectNote(rollTouchNote_);
+            return true;
+        }
+        return false;
+    }
+
+    bool rollMove(float x, float y, UiContext& ctx)
+    {
+        if (rollZoom_)
+        {
+            const float dy = y - touchY_;
+            rollZoomed_ = true;
+            roll_.rowH = std::clamp(zoomRowH_ * std::exp(-dy * 0.008f), roll_.fitRowH, PianoRollModel::kMaxRowH);
+            return true;
+        }
+        if (rollTouchNote_ < 0)
+            return false;
+        const float dx = x - touchX_, dy = y - touchY_;
+        if (! rollDrag_ && std::abs(dx) < 8.0f && std::abs(dy) < 8.0f)
+        {
+            if (ctx.nowMs - touchMs_ >= kLongPressMs)
+                rollHeld_ = true; // a hold ≥ 500 ms: edit mode, the release keeps the note
+            return rollHeld_;
+        }
+        rollDrag_ = true;
+        const auto& v = view();
+        if (rollSelected_ >= 0 && rollSelected_ < static_cast<int>(v.notes.size()))
+        {
+            const auto& n = v.notes[static_cast<std::size_t>(rollSelected_)];
+            const int pitch = std::clamp(static_cast<int>(n.note) - static_cast<int>(dy / roll_.rowH), 0, 127);
+            const int start = std::clamp(rollTouchTick_ + static_cast<int>(dx * static_cast<float>(v.length) * 120.0f
+                                                                          / roll_.gridRect().w),
+                                         0, v.length * 120 - 120);
+            if (pitch != static_cast<int>(n.note) || start != n.start)
+            {
+                host_->command({"seq.noteMove", host_->state().selectedTrack - 1, rollSelected_,
+                                (pitch << 16) | start});
+                rollTouchTick_ = start;
+            }
+            touchX_ = x, touchY_ = y;
+            return true;
+        }
+        if (dy != 0.0f) // the empty field pans the pitches
+        {
+            roll_.topNote = std::clamp(roll_.topNote + dy / roll_.rowH, 0.0f, 127.0f);
+            touchY_ = y;
+        }
+        return true;
+    }
+
+    void selectNote(int index)
+    {
+        rollSelected_ = index;
+        roll_.rowOf(index, &rowFirst_, &rowCount_);
+    }
+
+    void removeSelected()
+    {
+        if (rollSelected_ < 0)
+            return;
+        host_->command({"seq.noteRemove", host_->state().selectedTrack - 1, rollSelected_, 0});
+        rollSelected_ = -1;
+        rowCount_ = 0;
+    }
+
+    void addNoteAt(float x, float y)
+    {
+        const int pitch = roll_.noteAt(x, y);
+        if (pitch < 0)
+            return;
+        const int tick = std::clamp(roll_.tickAt(x) / 120 * 120, 0, roll_.lengthSteps * 120 - 120);
+        host_->command({"seq.noteAdd", host_->state().selectedTrack - 1, tick, pitch});
+        rollSelected_ = -1; // selected again once the view catches up (the roll shows it at once)
+    }
+
+    // The wheel over the roll: cycle the tapped pitch row's notes (a chord) while a note is selected.
+    bool rollWheel(int detents)
+    {
+        if (rollSelected_ < 0 || rowCount_ < 2)
+            return false;
+        int at = 0;
+        for (int i = 0; i < rowCount_; ++i)
+            if (rowFirst_ + i == rollSelected_)
+                at = i;
+        at = (at + detents % rowCount_ + rowCount_) % rowCount_;
+        rollSelected_ = rowFirst_ + at;
+        return true;
     }
 
     // Step i's (0-based) value of column k: its lock, else the track value (SEQ-038).
@@ -388,6 +591,8 @@ private:
     bool touchAt(const hal::ControlEvent& e, UiContext& ctx)
     {
         const float x = touch::x(e), y = touch::y(e);
+        if (view().noteTrack && y >= PianoRollModel::kInner.y && e.value != touch::kDrag)
+            return rollTouch(e, ctx);
         if (e.value == touch::kUp)
         {
             if (touchStep_ > 0)
@@ -452,6 +657,18 @@ private:
 
     ScreenHost* host_;
     mutable StepGridModel model_ {};
+    mutable PianoRollModel roll_ {};
+    // The roll's gesture state: the touch in flight, its start, the wheel's cycling base.
+    int rollTouchNote_ = -1;   // the note selected by the in-flight touch (−1 = none)
+    int rollTouchTick_ = -1;   // its start when the touch began
+    float touchX_ = 0, touchY_ = 0;
+    double touchMs_ = 0;
+    bool rollDrag_ = false, rollHeld_ = false, rollZoom_ = false;
+    int rowFirst_ = -1, rowCount_ = 0; // the wheel cycles the tapped pitch row's notes
+    int rollSelected_ = -1; // the roll's selected note (an index into the view's notes)
+    bool rollZoomed_ = false; // the pitch zoom touched (the default view stays fitted until it does)
+    float zoomRowH_ = 0;
+    mutable int bar_ = 1;
     std::uint64_t targets_ = 0; // bit s = pattern step s (0-based) is a target
     int focus_ = kType;         // TRIGGER TYPE has the focus on entry (mockup)
     bool editing_ = false;      // LENGTH takes the rotary's turns

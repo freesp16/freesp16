@@ -6,6 +6,8 @@
 #include "domain/StepEdits.h"
 #include "gui/core/Popup.h"
 #include "gui/core/ScreenHost.h"
+#include "domain/NoteEdits.h"
+#include "engine/notes/TrackSettings.h"
 #include "gui/screens/sequence/SequenceView.h"
 #include "model/Project.h"
 
@@ -86,6 +88,7 @@ struct SequencePart
     Shared& sh;
     gui::screens::SequenceView view;
     TrackLengthValue trackLength;
+    std::vector<gui::RollNote> noteBuf;
 
     const gui::screens::SequenceView* fill()
     {
@@ -124,6 +127,15 @@ struct SequencePart
         }
         // The pattern's step, then the track's: the pattern is the master clock (TRACK LENGTH).
         view.playStep = sh.trackPlayStep(view.patternLength, view.trackLength > 0 ? view.length : 0, &view.playFraction);
+        // The notes ("as played") of a note track: the roll shows them all, the grid keeps the step keys' entry.
+        const auto type = scene.tracks[static_cast<std::size_t>(t)].type;
+        view.noteTrack = engine::notes::isNoteTrack(type);
+        noteBuf.clear();
+        if (view.noteTrack)
+            for (const auto& n : pat.notes)
+                if (n.track == static_cast<std::uint8_t>(t))
+                    noteBuf.push_back({n.note, n.velocity, n.start, n.length});
+        view.notes = noteBuf;
         return &view;
     }
 
@@ -181,6 +193,38 @@ void registerSequence(UiRouter& r, Shared& sh)
     r.addCommand("seq.quantize", [part](const gui::UiCommand& c) {
         const std::uint32_t mask = c.c != 0 ? static_cast<std::uint32_t>(c.c) : 0xFFFFu;
         domain::quantizeOffsets(part->sh.bus(), part->at(c.a), domain::barSteps(std::clamp(c.b, 0, 3), mask));
+        return true;
+    });
+    // The notes' ("as played") edits of the roll: a = the track, b/c per command (ticks, 120 = one step).
+    r.addCommand("seq.noteAdd", [part](const gui::UiCommand& c) {
+        model::Note n {static_cast<std::uint8_t>(c.a & (base::kTracks - 1)), static_cast<std::uint8_t>(std::clamp(c.c, 0, 127)),
+                       100, static_cast<std::uint16_t>(std::clamp(c.b, 0, model::kMaxNoteTicks - 1)),
+                       model::kNoteTicksPerStep};
+        domain::addNote(part->sh.bus(), part->at(c.a), n);
+        return true;
+    });
+    r.addCommand("seq.noteRemove", [part](const gui::UiCommand& c) {
+        domain::removeNote(part->sh.bus(), part->at(c.a), c.b);
+        return true;
+    });
+    r.addCommand("seq.noteMove", [part](const gui::UiCommand& c) { // b = index, c = (note << 16) | start
+        domain::moveNote(part->sh.bus(), part->at(c.a), c.b, (c.c >> 16) & 0xFF, c.c & 0xFFFF);
+        return true;
+    });
+    r.addCommand("seq.noteLength", [part](const gui::UiCommand& c) {
+        domain::setNoteLength(part->sh.bus(), part->at(c.a), c.b, std::max(1, c.c));
+        return true;
+    });
+    r.addCommand("seq.noteVelocity", [part](const gui::UiCommand& c) {
+        domain::setNoteVelocity(part->sh.bus(), part->at(c.a), c.b, std::clamp(c.c, 1, 127));
+        return true;
+    });
+    r.addCommand("seq.quantizeNotes", [part](const gui::UiCommand& c) { // b = grid ticks, c = swing −50…+50 %
+        domain::quantizeNotes(part->sh.bus(), part->at(c.a), std::max(1, c.b), std::clamp(c.c, -50, 50));
+        return true;
+    });
+    r.addCommand("seq.clearNotes", [part](const gui::UiCommand& c) {
+        domain::clearNotes(part->sh.bus(), part->at(c.a));
         return true;
     });
 }
