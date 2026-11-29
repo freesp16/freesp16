@@ -12,11 +12,11 @@
 // Header-only maths for the engine and the UI; no allocation, no state.
 #pragma once
 
-#include "core/model/enums/Enums.h"
+#include "model/Enums.h"
 
 namespace engine::voice::stretch
 {
-using core::model::StretchMode;
+using model::StretchMode;
 
 constexpr float kOffMaxCents = 2400.0f;          // PLY-020, OFF
 constexpr float kMasterTempoMaxCents = 1200.0f;  // PLY-020, MASTER TEMPO
