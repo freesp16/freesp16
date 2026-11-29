@@ -41,6 +41,8 @@
 
 namespace gui::screens
 {
+void openQuantize(ScreenHost& host, int track); // QuantizePopup.cpp: the roll's QUANTIZE menu
+
 namespace
 {
 namespace L = layout;
@@ -69,6 +71,31 @@ const ColumnSpec kShiftColumn = [] {
     c.minValue = -1000;
     c.maxValue = 1000;
     c.format = &formatShift;
+    return c;
+}();
+
+// A relative control's caption (SHIFT / NOTE): each detent moves the note one step / one semitone.
+int formatRelative(const void*, float, char* buf, int n) noexcept
+{
+    return std::snprintf(buf, static_cast<std::size_t>(n > 0 ? n : 0), "\xE2\x80\xB9 \xE2\x80\xBA");
+}
+// The roll's note columns: SHIFT AREA's place is LENGTH (the selected note's duration), TRANSPOSE's is NOTE.
+const ColumnSpec kNoteLengthColumn = [] {
+    ColumnSpec c;
+    c.label = "LENGTH";
+    c.kind = ColumnSpec::Kind::Integer;
+    c.minValue = -1000;
+    c.maxValue = 1000;
+    c.format = &formatRelative;
+    return c;
+}();
+const ColumnSpec kNoteColumn = [] {
+    ColumnSpec c;
+    c.label = "NOTE";
+    c.kind = ColumnSpec::Kind::Integer;
+    c.minValue = -1000;
+    c.maxValue = 1000;
+    c.format = &formatRelative;
     return c;
 }();
 
@@ -165,13 +192,44 @@ public:
         return false;
     }
 
-    // --- the knob strip (StripOwner): columns 1–3 on the targets, SHIFT ---
+    // --- the knob strip (StripOwner): columns 1–3 on the targets, SHIFT; a note track's roll columns ---
     const ColumnSpec* stripSpec(std::string_view key) const override
     {
+        if (view().noteTrack)
+        {
+            if (key == "seq.shiftArea")
+                return &kNoteLengthColumn; // SHIFT AREA → LENGTH (the selected note's duration)
+            if (key == "seq.transpose")
+                return &kNoteColumn;       // TRANSPOSE → NOTE (the selected note's pitch, shown by name)
+        }
         return key == "seq.shift" ? &kShiftColumn : nullptr;
     }
     void stripColumn(int column, ParamColumnModel& c) const override
     {
+        // The selected note: LENGTH shows its duration in steps, NOTE its name (C#5), else the values read.
+        if (view().noteTrack && rollSelected_ >= 0 && c.spec != nullptr && host_ != nullptr)
+        {
+            const auto& n = view().notes[static_cast<std::size_t>(rollSelected_)];
+            auto& text = columnText_[static_cast<std::size_t>(std::clamp(column, 0, kTargetColumns - 1))];
+            if (c.spec->label == "NOTE")
+            {
+                static constexpr std::string_view kNames[] = {"C",  "C#", "D",  "D#", "E",  "F",
+                                                              "F#", "G",  "G#", "A",  "A#", "B"};
+                const int len = std::snprintf(text.data(), text.size(), "%.*s%d",
+                                              static_cast<int>(kNames[static_cast<std::size_t>(n.note % 12)].size()),
+                                              kNames[static_cast<std::size_t>(n.note % 12)].data(), n.note / 12);
+                c.valueText = std::string_view(text.data(), static_cast<std::size_t>(std::max(0, len)));
+                c.value = static_cast<float>(n.note);
+                return;
+            }
+            if (c.spec->label == "LENGTH")
+            {
+                const int len = std::snprintf(text.data(), text.size(), "%.2f", static_cast<double>(n.length) / 120.0);
+                c.valueText = std::string_view(text.data(), static_cast<std::size_t>(std::max(0, len)));
+                c.value = static_cast<float>(n.length) / 120.0f;
+                return;
+            }
+        }
         if (column >= kTargetColumns || targets_ == 0 || host_ == nullptr || host_->state().stepHeld > 0)
             return;
         float first = 0;
@@ -205,6 +263,31 @@ public:
         if (host_ == nullptr || host_->state().stepHeld > 0)
             return false; // hold + turn: the shell writes the held step's lock
         const int track = host_->state().selectedTrack - 1;
+        // The selected note: SHIFT moves it in time, LENGTH sets its duration, NOTE re-pitches it.
+        if (view().noteTrack && rollSelected_ >= 0 && rollSelected_ < static_cast<int>(view().notes.size()))
+        {
+            const auto& n = view().notes[static_cast<std::size_t>(rollSelected_)];
+            const int step = fine ? 30 : 120; // fine = a tick's third; a step otherwise
+            if (column == kColShift)
+            {
+                const int start = std::clamp(n.start + detents * step, 0, view().length * 120 - 1);
+                host_->command({"seq.noteMove", track, rollSelected_, (static_cast<int>(n.note) << 16) | start});
+                return true;
+            }
+            if (spec.label == "LENGTH")
+            {
+                host_->command({"seq.noteLength", track, rollSelected_,
+                                std::clamp(n.length + detents * step, 1, view().length * 120 - n.start)});
+                return true;
+            }
+            if (spec.label == "NOTE")
+            {
+                const int pitch = std::clamp(static_cast<int>(n.note) + detents, 0, 127);
+                host_->command({"seq.noteMove", track, rollSelected_, (pitch << 16) | n.start});
+                return true;
+            }
+            return false;
+        }
         if (column == kColShift) // SHIFT (SEQ-036)
         {
             const bool all = std::lround(trackParam(*host_, "seq.shiftArea", track + 1, 1)) != 0;
@@ -574,6 +657,11 @@ private:
 
     void quantize()
     {
+        if (view().noteTrack) // the roll: the QUANTIZE menu (grid + swing + APPLY), not the offsets'
+        {
+            openQuantize(*host_, host_->state().selectedTrack - 1);
+            return;
+        }
         const auto& v = view();
         const auto mask = barSteps();
         int moved = 0;
