@@ -1,6 +1,6 @@
 #include "services/interop/sp16/ValueTreeCodec.h"
 
-#include <juce_core/juce_core.h>
+#include <zlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -501,31 +501,44 @@ std::uint32_t adler32(std::span<const std::byte> data) noexcept
         b %= kMod;
         k += n;
     }
-    return (b << 16) | a;
+    return (b << 16) | a; // lint-ok: Adler-32 halves
 }
 
 Result<std::vector<std::byte>> inflateZlib(std::span<const std::byte> in, std::size_t maxOut)
 {
     using R = Result<std::vector<std::byte>>;
-    if (in.size() < 6)
+    if (in.size() < 6) // lint-ok: zlib header + Adler-32 bytes
         return R::failure("The compressed data is too short");
     const auto cmf = static_cast<std::uint8_t>(in[0]), flg = static_cast<std::uint8_t>(in[1]);
-    if ((cmf & 0x0f) != 8 || (cmf >> 4) > 7 || ((cmf << 8) | flg) % 31 != 0 || (flg & 0x20) != 0)
+    if ((cmf & 0x0f) != 8 || (cmf >> 4) > 7 || ((cmf << 8) | flg) % 31 != 0 || (flg & 0x20) != 0) // lint-ok: RFC 1950 CMF/FLG bits
         return R::failure("The compressed data has no valid zlib header");
-    juce::MemoryInputStream src(in.data(), in.size(), false);
-    juce::GZIPDecompressorInputStream z(&src, false, juce::GZIPDecompressorInputStream::zlibFormat);
+    z_stream z {};
+    if (inflateInit(&z) != Z_OK)
+        return R::failure("The compressed data cannot be read (zlib)");
     std::vector<std::byte> out;
     out.reserve(std::min(maxOut, in.size() * 8));
-    std::vector<std::byte> chunk(1 << 16);
-    for (;;)
+    std::vector<std::byte> chunk(1 << 16); // lint-ok: inflate chunk bytes
+    z.next_in = reinterpret_cast<Bytef*>(const_cast<std::byte*>(in.data()));
+    z.avail_in = static_cast<uInt>(in.size());
+    int rc = Z_OK;
+    while (rc == Z_OK)
     {
-        const int n = z.read(chunk.data(), static_cast<int>(chunk.size()));
-        if (n <= 0)
-            break;
-        if (out.size() + static_cast<std::size_t>(n) > maxOut)
+        z.next_out = reinterpret_cast<Bytef*>(chunk.data());
+        z.avail_out = static_cast<uInt>(chunk.size());
+        rc = inflate(&z, Z_NO_FLUSH);
+        const auto n = chunk.size() - z.avail_out;
+        if (out.size() + n > maxOut)
+        {
+            inflateEnd(&z);
             return R::failure("The compressed data expands beyond " + std::to_string(maxOut) + " bytes");
-        out.insert(out.end(), chunk.begin(), chunk.begin() + n);
+        }
+        out.insert(out.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(n));
+        if (rc == Z_BUF_ERROR && z.avail_in == 0)
+            break; // the input ended before the stream did
     }
+    inflateEnd(&z);
+    if (rc != Z_STREAM_END)
+        return R::failure("The compressed data is damaged or truncated (checksum mismatch)");
     std::uint32_t stored = 0;
     for (std::size_t k = in.size() - 4; k < in.size(); ++k)
         stored = (stored << 8) | static_cast<std::uint8_t>(in[k]);
@@ -536,13 +549,26 @@ Result<std::vector<std::byte>> inflateZlib(std::span<const std::byte> in, std::s
 
 std::vector<std::byte> deflateZlib(std::span<const std::byte> in, int level)
 {
-    juce::MemoryOutputStream mo;
+    // As JUCE's GZIPCompressorOutputStream (what the firmware wrote with): window 15, memLevel 8, the default
+    // strategy, the input in one Z_NO_FLUSH write, then Z_FINISH.
+    z_stream z {};
+    deflateInit2(&z, level, Z_DEFLATED, MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+    std::vector<std::byte> out(deflateBound(&z, static_cast<uLong>(in.size())) + 64);
+    z.next_in = reinterpret_cast<Bytef*>(const_cast<std::byte*>(in.data()));
+    z.avail_in = static_cast<uInt>(in.size());
+    z.next_out = reinterpret_cast<Bytef*>(out.data());
+    z.avail_out = static_cast<uInt>(out.size());
+    deflate(&z, Z_NO_FLUSH);
+    while (deflate(&z, Z_FINISH) == Z_OK)
     {
-        juce::GZIPCompressorOutputStream z(mo, level, 0); // windowBits 0 = 15, zlib header
-        z.write(in.data(), in.size());
-    } // the destructor finishes the stream
-    const auto* d = static_cast<const std::byte*>(mo.getData());
-    return std::vector<std::byte>(d, d + mo.getDataSize());
+        const auto used = out.size() - z.avail_out;
+        out.resize(out.size() * 2);
+        z.next_out = reinterpret_cast<Bytef*>(out.data() + used);
+        z.avail_out = static_cast<uInt>(out.size() - used);
+    }
+    out.resize(out.size() - z.avail_out);
+    deflateEnd(&z);
+    return out;
 }
 
 std::span<const std::byte> asBytes(std::string_view s) noexcept
@@ -550,18 +576,67 @@ std::span<const std::byte> asBytes(std::string_view s) noexcept
     return {reinterpret_cast<const std::byte*>(s.data()), s.size()};
 }
 
+namespace
+{
+constexpr char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+int b64Value(char c) noexcept
+{
+    if (c >= 'A' && c <= 'Z')
+        return c - 'A';
+    if (c >= 'a' && c <= 'z')
+        return c - 'a' + 26;
+    if (c >= '0' && c <= '9')
+        return c - '0' + 52;
+    return c == '+' ? 62 : c == '/' ? 63 : -1;
+}
+} // namespace
+
 std::string toBase64(std::span<const std::byte> data)
 {
-    return juce::Base64::toBase64(data.data(), data.size()).toStdString();
+    std::string out;
+    out.reserve((data.size() + 2) / 3 * 4);
+    for (std::size_t k = 0; k < data.size(); k += 3)
+    {
+        const std::size_t n = std::min<std::size_t>(3, data.size() - k);
+        std::uint32_t v = 0;
+        for (std::size_t j = 0; j < 3; ++j)
+            v = (v << 8) | (j < n ? static_cast<std::uint8_t>(data[k + j]) : 0u);
+        for (std::size_t j = 0; j < 4; ++j)
+            out += j <= n ? kB64[(v >> (18 - 6 * j)) & 63u] : '=';
+    }
+    return out;
 }
 
+// Standard alphabet, padding optional, whitespace ignored; anything else is an error.
 std::optional<std::vector<std::byte>> fromBase64(std::string_view text)
 {
-    juce::MemoryOutputStream mo;
-    if (! juce::Base64::convertFromBase64(mo, juce::String::fromUTF8(text.data(), static_cast<int>(text.size()))))
-        return std::nullopt;
-    const auto* d = static_cast<const std::byte*>(mo.getData());
-    return std::vector<std::byte>(d, d + mo.getDataSize());
+    std::vector<std::byte> out;
+    std::uint32_t acc = 0;
+    int bits = 0;
+    bool padding = false;
+    for (const char c : text)
+    {
+        if (c == ' ' || c == '\n' || c == '\r' || c == '\t')
+            continue;
+        if (c == '=')
+        {
+            padding = true;
+            continue;
+        }
+        const int v = b64Value(c);
+        if (v < 0 || padding)
+            return std::nullopt;
+        acc = (acc << 6) | static_cast<std::uint32_t>(v); // lint-ok: base64 sextet
+        bits += 6; // lint-ok: base64 sextet
+        if (bits >= 8)
+        {
+            bits -= 8;
+            out.push_back(static_cast<std::byte>((acc >> bits) & 0xffu));
+        }
+    }
+    if (bits >= 6) // lint-ok: base64 sextet
+        return std::nullopt; // a dangling sextet is not whole bytes
+    return out;
 }
 
 std::string varToJson(const Var& v)

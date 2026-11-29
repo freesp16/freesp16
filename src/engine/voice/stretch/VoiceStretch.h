@@ -22,7 +22,7 @@
 
 #include <cstdint>
 
-namespace engine::voice
+namespace dsp::stretch
 {
 class TimeStretcher;
 }
@@ -63,6 +63,9 @@ public:
     // since begin() resets the new lane (the note continues from the head's position).
     void blockStart(const StretchPlan& p) noexcept;
     bool active() const noexcept { return active_; }
+    // The engine's grant of primed MASTER TEMPO starts for this block (≥ 0), given before the render; −1 = none given
+    // (single-threaded use: begin() asks the bank).
+    void setGrants(int n) noexcept { grants_ = n; }
     void end() noexcept { active_ = false; }
 
     bool render(Head& h, float* const out[2], int n, float* const scratch[2]) noexcept;
@@ -71,10 +74,11 @@ public:
     bool tailActive() const noexcept { return tailPos_ < tailLen_; }
 
 private:
-    TimeStretcher* stretcher() const noexcept;
+    dsp::stretch::TimeStretcher* stretcher() const noexcept;
 
     StretcherBank* bank_ = nullptr;
     int lane_ = 0;
+    int grants_ = -1; // primed starts granted this block (−1 = take them from the bank, StretcherBank::tryPrime)
     double projectBpm_ = kDefaultBpm;
     float sampleBpm_ = 0.0f;
     const SampleBuffer* estimatedFor_ = nullptr;

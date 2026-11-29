@@ -15,7 +15,7 @@
 // its slot stays alive until its tail has faded, whatever the slot's retire grace period at the device rate.
 #pragma once
 
-#include "core/audio/SampleBuffer.h"
+#include "dsp/SampleBuffer.h"
 #include "engine/voice/InterpKernels.h"
 #include "engine/voice/Interpolators.h"
 #include "engine/voice/PlaybackParams.h"
@@ -23,7 +23,7 @@
 namespace engine::voice
 {
 using kernels::Fixed;
-using SampleBuffer = core::audio::SampleBuffer;
+using SampleBuffer = dsp::SampleBuffer;
 
 constexpr int kSeamFrames = 64; // PLY-011
 
