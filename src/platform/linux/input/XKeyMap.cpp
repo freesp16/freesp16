@@ -1,13 +1,12 @@
 #include "platform/linux/input/XKeyMap.h"
 
-#include "platform/host/input/KeyMap.h"
+#include "platform/linux/input/KeyMap.h"
 
 #include <X11/X.h>
 #include <X11/keysym.h>
 
 namespace platform::linux_desktop
 {
-using namespace platform::host;
 
 int keyCodeForKeysym(unsigned long ks) noexcept
 {

@@ -1,4 +1,4 @@
-// X11 keysyms and modifier state → the host keyboard map's codes (platform/host/input/KeyMap.h, UI-120). Pure
+// X11 keysyms and modifier state → the keyboard map's codes (platform/linux/input/KeyMap.h, UI-120). Pure
 // functions (no X connection), exposed for tests. The keysym is the unshifted one of the key (XLookupKeysym index 0),
 // so the map works on key positions like UI-120 (Shift+1 is still the "1" key).
 #pragma once

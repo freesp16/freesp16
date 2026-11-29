@@ -33,7 +33,7 @@ TrackVoice::~TrackVoice()
     endHead(tail_);
     endHead(cut_);
     if (sample_ != nullptr)
-        core::audio::release(sample_);
+        dsp::release(sample_);
 }
 
 void TrackVoice::prepare(double sampleRate, int maxBlock)
@@ -58,9 +58,9 @@ void TrackVoice::setSample(const SampleBuffer* buffer) noexcept
         return;
     fadeHead(main_, fadeFrames_); // the sounding note keeps its own reference while it fades
     if (buffer != nullptr)
-        core::audio::retain(buffer);
+        dsp::retain(buffer);
     if (sample_ != nullptr)
-        core::audio::release(sample_);
+        dsp::release(sample_);
     sample_ = buffer;
 }
 
@@ -74,6 +74,14 @@ void TrackVoice::stop(int frame, float fadeMs) noexcept
     queue({Event::Stop, clampFrame(frame), msToFrames(fadeMs, engineRate_), 0.0f, 0.0f, {}});
 }
 
+void TrackVoice::stopPlayback(bool loopsOnly) noexcept
+{
+    if (! loopsOnly || main_.loop)
+        fadeHead(main_, fadeFrames_);
+    if (deferred_ && (! loopsOnly || deferredEvent_.params.region.loop))
+        deferred_ = false;
+}
+
 void TrackVoice::queue(const Event& e) noexcept
 {
     if (numEvents_ == kMaxEventsPerBlock)
@@ -85,6 +93,20 @@ void TrackVoice::queue(const Event& e) noexcept
         --i;
     }
     events_[static_cast<std::size_t>(i)] = e;
+}
+
+int TrackVoice::masterTempoStarts() const noexcept
+{
+    if (bypass_ || sample_ == nullptr)
+        return 0;
+    int n = deferred_ ? 1 : 0;
+    for (int i = 0; i < numEvents_; ++i)
+    {
+        const auto& e = events_[static_cast<std::size_t>(i)];
+        if (e.kind == Event::Start && ! e.params.bypass && e.params.stretch == StretchMode::MasterTempo)
+            ++n;
+    }
+    return n;
 }
 
 void TrackVoice::setModCents(int source, float cents) noexcept

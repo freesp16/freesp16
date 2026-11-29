@@ -16,7 +16,7 @@
 
 #include <cstdint>
 
-namespace engine::fx
+namespace engine::fxbank
 {
 class FxSlotBank;
 }
@@ -51,5 +51,5 @@ struct GovernorDecision
 GovernorDecision govern(const GovernorInput&, const GovernorConfig& = {}) noexcept;
 
 // The FX part of the input from the slot bank (audio thread, block start; masterTempoVoices left at 0).
-GovernorInput governorInput(const fx::FxSlotBank&) noexcept;
+GovernorInput governorInput(const fxbank::FxSlotBank&) noexcept;
 } // namespace engine::voice::stretch
