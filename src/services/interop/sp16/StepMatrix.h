@@ -14,6 +14,17 @@
 //   ArrangementData.Sections zlib (level 6) → 7,992 bytes = 999 × 8-byte records (two int32; default 65536, 0; field
 //                            meanings unknown, OQ-02).
 //
+// Three StepData layouts exist (firmware 1.60/1.63 PatternData::loadNonAutoVariables 0x35606c and
+// readStepDataForVer<1..3> 0x355324 / 0x35518c / 0x354f7c; it writes only version 3). The layout is not in the blob:
+// it is ProjectData.versionNo. Every record starts with track, step, flags; then
+//   version 1  112 B: 13 main lock words, 12 FX words                    (16 × 64 records = 114,688 B)
+//   version 2  184 B: 13 main words, 18 words the firmware discards, 12 FX (188,416 B)
+//   version 3  152 B: 23 main words, 12 FX words                         (155,648 B, the layout above)
+// Old words are copied unchanged (no renumbering, no rescaling); main slots a version lacks stay empty. A short blob
+// leaves the rest of its records empty and a record naming a track outside −127..15 ends the pattern there
+// ("StepData version error!"); then StepData::checkValidity (0x3546d8) clamps track > 15 → −127, step > 63 → −126 and
+// flags outside {0, 8–12, 15} → 15. readSteps() does the same and counts what it did.
+//
 // Pure functions, bounded (the inflated size is checked against the fixed layout). Worker threads only.
 #pragma once
 
@@ -85,6 +96,40 @@ Result<std::vector<StepRecord>> decodeSteps(std::span<const std::byte> zlibBlob)
 Result<std::vector<StepRecord>> decodeStepsRaw(std::span<const std::byte> inflated); // the 155,648 bytes
 std::vector<std::byte> encodeStepsRaw(std::span<const StepRecord>);                  // 155,648 bytes
 std::vector<std::byte> encodeSteps(std::span<const StepRecord>);                     // zlib level 6
+
+// One StepData layout of the registry.
+struct StepLayout
+{
+    int version;             // ProjectData.versionNo
+    std::size_t recordBytes; // 112 / 184 / 152
+    int mainWordsInFile;     // 13 / 31 / 23 (version 2's 18 discarded words included)
+    int keptMain;            // 13 / 13 / 23: main slots read; the rest stay empty
+    std::size_t blobBytes() const noexcept { return recordBytes * kStepCount * kTrackCount; }
+};
+inline constexpr StepLayout kStepLayouts[] = {{1, 112, 13, 13}, {2, 184, 31, 13}, {3, 152, 23, 23}};
+constexpr int kStepFxWords = 12;
+static_assert(kStepLayouts[2].recordBytes == kRecordBytes && kStepLayouts[2].keptMain + kStepFxWords == kLockWords);
+static_assert(kStepLayouts[0].recordBytes == 12 + 4 * (13 + kStepFxWords) &&
+              kStepLayouts[1].recordBytes == 12 + 4 * (31 + kStepFxWords));
+const StepLayout* stepLayout(int versionNo) noexcept; // nullptr: not a version the firmware reads
+
+// What a tolerant read did (for the MigrationReport).
+struct StepReadInfo
+{
+    int version = 3;
+    std::size_t bytes = 0;    // inflated bytes
+    int missingRecords = 0;   // records the blob was too short for (left empty)
+    int stoppedAt = -1;       // the record index whose track field ended the pattern, −1 none
+    int clampedTracks = 0, clampedSteps = 0, clampedFlags = 0;
+    bool trailing = false;    // bytes beyond the layout (ignored)
+};
+
+// The firmware's read of one pattern's Steps for `versionNo`: always 1024 records in the version 3 form. Fails only
+// when the blob is not zlib or the version is unknown (the firmware then keeps the pattern empty).
+Result<std::vector<StepRecord>> readSteps(std::span<const std::byte> zlibBlob, int versionNo,
+                                          StepReadInfo* info = nullptr);
+// StepData::checkValidity on one record; true when it changed something (which fields: the info counters).
+bool checkValidity(StepRecord&, StepReadInfo* info = nullptr) noexcept;
 
 struct SectionRecord
 {

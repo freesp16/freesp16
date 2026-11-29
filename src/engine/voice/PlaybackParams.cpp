@@ -27,25 +27,21 @@ PlaybackField fieldOfSlot(int slot) noexcept
 }
 } // namespace
 
-PlaybackField playbackFieldOf(std::string_view id) noexcept
+PlaybackField playbackFieldOf(params::ParamId id) noexcept
 {
-    if (id == "playback.pitch")
-        return PlaybackField::Pitch;
-    if (id == "playback.start")
-        return PlaybackField::Start;
-    if (id == "playback.loopStart")
-        return PlaybackField::LoopStart;
-    if (id == "playback.length")
-        return PlaybackField::Length;
-    if (id == "playback.loop")
-        return PlaybackField::Loop;
-    if (id == "playback.timeStretch")
-        return PlaybackField::TimeStretch;
-    if (id == "playback.reverse")
-        return PlaybackField::Reverse;
-    if (id == "playback.bypass")
-        return PlaybackField::Bypass;
-    return PlaybackField::Count;
+    using params::ParamId;
+    switch (id)
+    {
+        case ParamId::PlaybackPitch: return PlaybackField::Pitch;
+        case ParamId::PlaybackStart: return PlaybackField::Start;
+        case ParamId::PlaybackLoopStart: return PlaybackField::LoopStart;
+        case ParamId::PlaybackLength: return PlaybackField::Length;
+        case ParamId::PlaybackLoop: return PlaybackField::Loop;
+        case ParamId::PlaybackStretch: return PlaybackField::TimeStretch;
+        case ParamId::PlaybackReverse: return PlaybackField::Reverse;
+        case ParamId::PlaybackBypass: return PlaybackField::Bypass;
+        default: return PlaybackField::Count;
+    }
 }
 
 void setField(PlaybackParams& p, PlaybackField field, float value) noexcept
@@ -78,7 +74,7 @@ bool PlaybackParamBlock::set(PlaybackField field, std::uint16_t scope, float val
 {
     if (field == PlaybackField::Count || scope > 0xFF)
         return false;
-    setField(params_[(scope >> 4) & 15][scope & 15], field, value);
+    setField(params_[(scope / kTracks) & (kScenes - 1)][scope % kTracks], field, value);
     return true;
 }
 

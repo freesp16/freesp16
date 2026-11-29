@@ -1,11 +1,11 @@
-// The BROWSE preview voice (LIB-011): plays the SampleBuffer installed in SwapSlot::Preview
+// The BROWSE preview voice (LIB-011): plays the SampleBuffer of the preview swap slot
 // once, from its first frame, added into BlockContext's aux pair (BlockBuffers::aux, post-master). A different
 // buffer (or none) fades the current preview out over 2 ms and starts the new one; installing the same pointer again
 // changes nothing, so a finished preview stays silent until the next one is posted. Gain changes ramp over one
 // block. Real-time: noexcept, no allocation.
 #pragma once
 
-#include "engine/EngineApi.h"
+#include "engine/Block.h"
 #include "engine/voice/VoiceHead.h"
 
 namespace engine::voice
