@@ -109,13 +109,15 @@ bool PanelLink::enterStandby() noexcept
 void PanelLink::sendDue(std::int64_t& waitNs) noexcept
 {
     TxFrame frame;
-    if (! lamps_.take(base::os::monotonicNs(), frame, waitNs))
+    const bool audioMuted = options_.audioLive && ! options_.audioLive->load(std::memory_order_acquire);
+    const bool due = lamps_.take(base::os::monotonicNs(), frame, waitNs, audioMuted);
+    if (options_.audioLive && waitNs > LampSchedule::kMinGapNs)
+        waitNs = LampSchedule::kMinGapNs;
+    if (! due)
         return;
     if (options_.decoder.djs1000)
     {
         frame.setStartup(! answered_);
-        if (options_.audioLive && ! options_.audioLive->load(std::memory_order_acquire))
-            frame.setHardMute(true);
         frame.finish();
     }
     if (device_.transmit(frame.data(), kFrameBytes))

@@ -38,8 +38,13 @@ void LampSchedule::enterStandby() noexcept
         flags_.fetch_add(1, std::memory_order_release);
 }
 
-bool LampSchedule::take(std::int64_t now, TxFrame& out, std::int64_t& waitNs) noexcept
+bool LampSchedule::take(std::int64_t now, TxFrame& out, std::int64_t& waitNs, bool audioMuted) noexcept
 {
+    if (audioMuted != audioMuted_)
+    {
+        audioMuted_ = audioMuted;
+        changed_ = true;
+    }
     if (frames_.fresh())
     {
         const TxFrame& f = frames_.read();
@@ -67,7 +72,7 @@ bool LampSchedule::take(std::int64_t now, TxFrame& out, std::int64_t& waitNs) no
         else
         {
             out = current_;
-            out.setHardMute(hardMuted());
+            out.setHardMute(hardMuted() || audioMuted_);
         }
         out.finish();
         changed_ = false;

@@ -250,3 +250,19 @@ TEST_CASE("imx6 strip: contact, moves and release from the 4-byte CDC frames")
     CHECK((! e.contact && e.position == 90));
     CHECK_FALSE(d.decode(frame(0, false).data(), 5, e));
 }
+
+TEST_CASE("DJS audio mute changes are sent before the lamp heartbeat")
+{
+    LampSchedule schedule(true);
+    TxFrame out(true);
+    std::int64_t wait = 0;
+    REQUIRE(schedule.take(0, out, wait, true));
+    CHECK(out.hardMuted());
+    REQUIRE(schedule.take(10 * kMs, out, wait, false));
+    CHECK_FALSE(out.hardMuted());
+    REQUIRE(schedule.take(20 * kMs, out, wait, true));
+    CHECK(out.hardMuted());
+    schedule.setHardMute(true);
+    REQUIRE(schedule.take(30 * kMs, out, wait, false));
+    CHECK(out.hardMuted());
+}

@@ -191,8 +191,6 @@ bool SurfaceHost::deckControl(const hal::ControlEvent& e)
             const int source = static_cast<int>(settings_->get("midi.syncSource", 0));
             if (source != 0)
                 lastSyncSource_ = source;
-            else if (lastSyncSource_ == 1)
-                settings_->set("midi.in.clock", 0, 1);
             settings_->setLiveSyncSource(source == 0 ? lastSyncSource_ : 0);
         }
         break;

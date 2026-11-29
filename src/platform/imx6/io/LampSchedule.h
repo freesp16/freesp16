@@ -32,7 +32,7 @@ public:
     bool standby() const noexcept { return standby_.load(std::memory_order_acquire); }
     bool hardMuted() const noexcept { return hardMute_.load(std::memory_order_acquire); }
     // Sender thread only. `waitNs` = how long until take() should be asked again.
-    bool take(std::int64_t nowNs, TxFrame& out, std::int64_t& waitNs) noexcept;
+    bool take(std::int64_t nowNs, TxFrame& out, std::int64_t& waitNs, bool audioMuted = false) noexcept;
 
 private:
     base::rt::TripleBuffer<TxFrame> frames_;
@@ -41,7 +41,7 @@ private:
     // sender state
     TxFrame current_;
     std::uint32_t flagsSeen_ = 0;
-    bool changed_ = true;
+    bool changed_ = true, audioMuted_ = false;
     std::int64_t lastSentNs_ = 0;
     bool sentOnce_ = false;
 };
