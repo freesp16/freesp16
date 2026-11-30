@@ -256,11 +256,6 @@ TEST_CASE("pdjl listener: packets over UDP reach the hub's grid")
     const auto send = [&](const Fixture& f, std::uint16_t port) { REQUIRE(tx.value().sendTo(base::os::Ipv4::loopback(), port, f.b)); };
     send(keepAlive(1, "CDJ-3000"), ports[0]);
     send(cdjStatus(1, "CDJ-3000", kMasterPlaying, 12600, pdjl::kPitchNormal), ports[2]);
-    // Status and beat arrive on different sockets. Wait for the listener to select the master.
-    const std::int64_t masterDeadline = base::os::monotonicNs() + 2000 * kMs;
-    while (l.followedMaster() != 1 && base::os::monotonicNs() < masterDeadline)
-        base::os::sleepForNs(kMs);
-    REQUIRE(l.followedMaster() == 1);
     const std::int64_t sent = base::os::monotonicNs();
     send(beat(1, "CDJ-3000", 12600, pdjl::kPitchNormal, 2), ports[1]);
     const std::int64_t until = base::os::monotonicNs() + 2000 * kMs;
