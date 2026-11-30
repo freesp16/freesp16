@@ -193,7 +193,8 @@ int run(hal::PlatformSettings settings)
     request.periods = static_cast<int>(getNumber(settings, "audio_periods", 3));
     // Inputs: on the unit (a board with LINE IN) all of them (LINE IN, the filter's return); on a desktop (a
     // microphone) only when asked for.
-    const bool boardInputs = platform.board().has(hal::InputPort::LineIn) && (platform.board().analogLoop || platform.board().id == "djs1000");
+    const bool boardInputs = platform.board().has(hal::InputPort::LineIn) &&
+                             (platform.board().analogLoop || platform.board().id == "djs1000");
     // On a computer the analog filter's return (UTILITY AFS RETURN with AFS SEND, both set) needs them too.
     const bool loopInputs = utility.get("audio.in.afsReturn", 0) > 0.5f && utility.get("audio.out.afsSend", 0) > 0.5f;
     request.inputChannels = static_cast<int>(getNumber(settings, "audio_inputs", boardInputs || loopInputs ? -1 : 0));
@@ -226,8 +227,8 @@ int run(hal::PlatformSettings settings)
     const bool convert = audio && audio::MasterRateConverter::needed(format.rate);
     // Without a device the engine still runs the model (the GUI's state), only not the sound.
     // The unit's own codecs (a device with the analog filter loop) carry PHONES, FILTER SEND and the return too.
-    auto channelMap = audio && audio->analogLoop() != nullptr ? EngineHost::ChannelMap::UnitCodecs
-                                                                    : EngineHost::ChannelMap::Desktop;
+    auto channelMap =
+        audio && audio->analogLoop() != nullptr ? EngineHost::ChannelMap::UnitCodecs : EngineHost::ChannelMap::Desktop;
     if (audio && audio->info().kind == hal::AudioDeviceKind::Internal && platform.board().id == "djs1000")
         channelMap = EngineHost::ChannelMap::DjsCodecs;
     engine = std::make_unique<EngineHost>(audio ? format.outputChannels : 2, audio ? format.inputChannels : 0,

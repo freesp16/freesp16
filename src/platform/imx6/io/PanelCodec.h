@@ -105,7 +105,7 @@ private:
     hal::TriggerSink* triggers_ = nullptr;
     bool haveFrame_ = false;
     std::array<std::uint16_t, std::size(kCounters)> counters_ {};
-    std::array<std::uint8_t, 7> buttons_ {};
+    std::array<std::uint8_t, 7> buttons_{};
     int powerLevel_ = -1;
     std::int64_t powerSinceNs_ = 0;
     bool powerUpSeen_ = false, powerDown_ = false;
@@ -126,7 +126,10 @@ public:
     void setMono(int channel, bool lit, bool dim) noexcept;
     void setStandby(bool on) noexcept;
     void setHardMute(bool on) noexcept;
-    bool standby() const noexcept { return (bytes_[djs_ ? djs1000::kTxFlagsOffset : kTxStandbyOffset] & (djs_ ? 2 : 1)) != 0; }
+    bool standby() const noexcept
+    {
+        return (bytes_[djs_ ? djs1000::kTxFlagsOffset : kTxStandbyOffset] & (djs_ ? 2 : 1)) != 0;
+    }
     bool hardMuted() const noexcept { return (bytes_[djs_ ? djs1000::kTxFlagsOffset : kTxHardMuteOffset] & 1) != 0; }
     // A logical lamp: colour × level (0 = off … 255 = full) scaled to the panel's full scale; mono lamps light for any
     // non-zero colour and level, dim below kMonoDimBelow where the channel has a dim flag. False: no such lamp.

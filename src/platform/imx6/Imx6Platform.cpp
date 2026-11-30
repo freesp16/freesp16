@@ -18,7 +18,8 @@ namespace platform::imx6
 namespace
 {
 std::unique_ptr<io::PanelLink> makePanel(const hal::PlatformSettings& s, const base::threads::ThreadMap& map,
-                                         Imx6Tuning& tuning, bool djs, std::atomic<float>& level, std::atomic<bool>& live)
+                                         Imx6Tuning& tuning, bool djs, std::atomic<float>& level,
+                                         std::atomic<bool>& live)
 {
     if (! shared::settingBool(s, "panel", true))
         return nullptr;
@@ -97,8 +98,9 @@ void UnitTouch::setCalibration(const hal::TouchCalibration& c)
 }
 
 Imx6Platform::Imx6Platform(const hal::PlatformSettings& settings, bool djs1000)
-    : djs_(djs1000), settings_(settings), map_(base::threads::unitThreadMap()), tuning_(settings), audio_(map_, settings, djs_, &phonesLevel_, &audioLive_),
-      storage_(settings), display_(settings), panel_(makePanel(settings, map_, tuning_, djs_, phonesLevel_, audioLive_)),
+    : djs_(djs1000), settings_(settings), map_(base::threads::unitThreadMap()), tuning_(settings),
+      audio_(map_, settings, djs_, &phonesLevel_, &audioLive_), storage_(settings), display_(settings),
+      panel_(makePanel(settings, map_, tuning_, djs_, phonesLevel_, audioLive_)),
       strip_(makeStrip(settings, map_, tuning_)), power_(panel_.get(), &display_),
       touch_(panel_.get(), display_, storage_.paths().config)
 {
@@ -119,9 +121,9 @@ Imx6Platform::~Imx6Platform()
 
 std::string Imx6Platform::describe() const
 {
-    return "imx6 (" + std::string(board().name) + "): " + audio_.describe() + "; display " + display_.describe() + "; panel " +
-           (panel_ ? panel_->describe() : std::string("off")) + "; strip " + (strip_ ? io::kStripDevice : "off") +
-           "; " + touch_.note() + "; data " + storage_.paths().data;
+    return "imx6 (" + std::string(board().name) + "): " + audio_.describe() + "; display " + display_.describe() +
+           "; panel " + (panel_ ? panel_->describe() : std::string("off")) + "; strip " +
+           (strip_ ? io::kStripDevice : "off") + "; " + touch_.note() + "; data " + storage_.paths().data;
 }
 
 hal::Capabilities Imx6Platform::caps() const noexcept
@@ -141,7 +143,10 @@ hal::Capabilities Imx6Platform::caps() const noexcept
     return c;
 }
 
-const hal::BoardProfile& Imx6Platform::board() const noexcept { return djs_ ? boards::kDjs1000 : boards::kSp16; }
+const hal::BoardProfile& Imx6Platform::board() const noexcept
+{
+    return djs_ ? boards::kDjs1000 : boards::kSp16;
+}
 } // namespace platform::imx6
 
 namespace hal

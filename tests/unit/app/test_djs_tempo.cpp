@@ -6,7 +6,8 @@ TEST_CASE("DJS tempo fader follows the base tempo and yields to external sync")
 {
     app::DeckTempo tempo;
     double posted = 0;
-    tempo.post = [&](double bpm) {
+    tempo.post = [&](double bpm)
+    {
         posted = bpm;
         return true;
     };

@@ -73,8 +73,8 @@ public:
 
 private:
     bool djs_;
-    std::atomic<float> phonesLevel_ {0.25f};
-    std::atomic<bool> audioLive_ {false};
+    std::atomic<float> phonesLevel_{0.25f};
+    std::atomic<bool> audioLive_{false};
     hal::PlatformSettings settings_;
     base::threads::ThreadMap map_;
     hal::SystemClock clock_;

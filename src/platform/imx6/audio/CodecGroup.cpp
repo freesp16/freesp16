@@ -103,14 +103,14 @@ base::Result<std::unique_ptr<CodecGroup>> CodecGroup::open(hal::AudioDeviceInfo 
     std::unique_ptr<CodecGroup> d(new CodecGroup(std::move(info), options, map));
     const auto period = static_cast<snd_pcm_uframes_t>(std::clamp(request.periodFrames, 64, 2048));
     const auto periods = static_cast<unsigned>(std::clamp(request.periods, 2, 8));
-    auto main = openPcm(options.mainPcm, SND_PCM_STREAM_PLAYBACK, options.djs ? SND_PCM_FORMAT_S24_LE : SND_PCM_FORMAT_S16_LE,
-                        options.djs ? 2 : boards::kMainPcmChannels,
-                        44100, period, periods, true);
+    auto main =
+        openPcm(options.mainPcm, SND_PCM_STREAM_PLAYBACK, options.djs ? SND_PCM_FORMAT_S24_LE : SND_PCM_FORMAT_S16_LE,
+                options.djs ? 2 : boards::kMainPcmChannels, 44100, period, periods, true);
     if (! main)
         return main.error();
     d->main_ = std::move(main.value());
-    d->format_ = {44100.0, static_cast<int>(period), static_cast<int>(periods), 0, options.phonesFirst(),
-                  options.djs ? hal::SampleFormat::S24 : hal::SampleFormat::S16};
+    d->format_ = {44100.0, static_cast<int>(period), static_cast<int>(periods),
+                  0,       options.phonesFirst(),    options.djs ? hal::SampleFormat::S24 : hal::SampleFormat::S16};
     if (! options.phonesPcm.empty() && wants(request.outputChannels, options.phonesFirst()))
     {
         if (auto p = openPcm(options.phonesPcm, SND_PCM_STREAM_PLAYBACK, SND_PCM_FORMAT_S24_LE, 2, 44100, period,
@@ -178,7 +178,8 @@ hal::AnalogLoop* CodecGroup::analogLoop() noexcept { return options_.loop; }
 std::string CodecGroup::describe() const
 {
     const std::string layout = options_.djs ? " stereo S24 (MAIN)"
-        : " TDM16 S16 (MAIN " + std::to_string(options_.map[0].left) + "/" + std::to_string(options_.map[0].right) + ")";
+                                            : " TDM16 S16 (MAIN " + std::to_string(options_.map[0].left) + "/" +
+                                                  std::to_string(options_.map[0].right) + ")";
     return options_.mainPcm + layout + (phones_ ? ", PHONES " + options_.phonesPcm : "") +
            (linked_ ? " (linked)" : "") + (lineIn_ ? ", LINE IN " + options_.lineInPcm : "") +
            (send_ ? ", FILTER SEND" : "") + (return_ ? ", FILTER RETURN " + options_.loopPcm : "") +
@@ -234,7 +235,8 @@ void CodecGroup::prefill() noexcept
     std::fill(phonesBytes_.begin(), phonesBytes_.end(), 0);
     std::fill(sendBytes_.begin(), sendBytes_.end(), 0);
     const auto period = static_cast<snd_pcm_uframes_t>(format_.periodFrames);
-    (void) snd_pcm_writei(main_->pcm, options_.djs ? static_cast<void*>(mainBytes_.data()) : static_cast<void*>(tdm_.data()), period);
+    (void)snd_pcm_writei(
+        main_->pcm, options_.djs ? static_cast<void*>(mainBytes_.data()) : static_cast<void*>(tdm_.data()), period);
     if (phones_)
         (void) snd_pcm_writei(phones_->pcm, phonesBytes_.data(), period);
     if (send_)
@@ -342,7 +344,9 @@ void CodecGroup::run() noexcept
         if (phones_)
         {
             io::packS24(buffers_.output(options_.phonesFirst()), buffers_.output(options_.phonesFirst() + 1), frames,
-                        options_.phonesGain * (options_.phonesLevel ? options_.phonesLevel->load(std::memory_order_relaxed) : 1.0f), phonesBytes_.data());
+                        options_.phonesGain *
+                            (options_.phonesLevel ? options_.phonesLevel->load(std::memory_order_relaxed) : 1.0f),
+                        phonesBytes_.data());
             writeAux(*phones_, phonesBytes_.data());
         }
         if (send_)

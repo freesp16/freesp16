@@ -185,7 +185,7 @@ void PanelLink::run() noexcept
         TxFrame muted(true);
         muted.setHardMute(true);
         muted.finish();
-        (void) device_.transmit(muted.data(), kFrameBytes);
+        (void)device_.transmit(muted.data(), kFrameBytes);
     }
 }
 

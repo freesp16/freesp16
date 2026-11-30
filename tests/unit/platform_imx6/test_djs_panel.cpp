@@ -9,7 +9,7 @@ TEST_CASE("DJS frames use little-endian controls and the DJS pad-mode row")
     DecoderConfig config;
     config.djs1000 = true;
     PanelDecoder decoder(config);
-    std::array<std::uint8_t, kFrameBytes> frame {};
+    std::array<std::uint8_t, kFrameBytes> frame{};
     frame[1] = 1 << 4;
     frame[0x58] = 0x34;
     frame[0x59] = 0x02;

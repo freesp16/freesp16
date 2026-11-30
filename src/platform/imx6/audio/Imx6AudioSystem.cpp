@@ -58,7 +58,9 @@ hal::AudioDeviceInfo Imx6AudioSystem::internal() const
     i.name = codec_.djs ? "Internal (MAIN, PHONES, LINE IN)" : "Internal (MAIN, OUT 3-8, PHONES, LINE IN, FILTER LOOP)";
     i.kind = hal::AudioDeviceKind::Internal;
     const bool phones = ! codec_.phonesPcm.empty(), lineIn = ! codec_.lineInPcm.empty(), loop = ! codec_.loopPcm.empty();
-    i.layouts = {{44100.0, lineIn ? (loop ? 4 : 2) : 0, codec_.phonesFirst() + (phones ? (loop ? 4 : 2) : 0),
+    i.layouts = {{44100.0,
+                  lineIn ? (loop ? 4 : 2) : 0,
+                  codec_.phonesFirst() + (phones ? (loop ? 4 : 2) : 0),
                   {hal::SampleFormat::S16, hal::SampleFormat::S24}}};
     if (codec_.djs)
         i.layouts.front().formats = {hal::SampleFormat::S24};

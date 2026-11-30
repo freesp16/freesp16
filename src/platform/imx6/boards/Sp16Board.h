@@ -28,9 +28,14 @@ inline constexpr hal::BoardProfile kSp16 {
     480,
 };
 
-inline constexpr hal::BoardProfile kDjs1000 {
-    "djs1000", "DJS-1000", hal::bit(hal::OutputPort::Main) | hal::bit(hal::OutputPort::Phones),
-    hal::bit(hal::InputPort::LineIn), false, 800, 480,
+inline constexpr hal::BoardProfile kDjs1000{
+    "djs1000",
+    "DJS-1000",
+    hal::bit(hal::OutputPort::Main) | hal::bit(hal::OutputPort::Phones),
+    hal::bit(hal::InputPort::LineIn),
+    false,
+    800,
+    480,
 };
 
 inline constexpr const char* kMainPcm = "hw:ak4458audio,0";

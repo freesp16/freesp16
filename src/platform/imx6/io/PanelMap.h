@@ -70,9 +70,8 @@ inline constexpr ButtonRole kButtons[] = {
 // Role lookup by (byte 1…5, bit): Control::Count = no role. The power key is decoded separately (debounced).
 struct ButtonGrid
 {
-    std::array<std::array<Control, 8>, 7> at {};
-    template <std::size_t N>
-    constexpr ButtonGrid(const ButtonRole (&buttons)[N])
+    std::array<std::array<Control, 8>, 7> at{};
+    template <std::size_t N> constexpr ButtonGrid(const ButtonRole (&buttons)[N])
     {
         for (auto& row : at)
             row.fill(Control::Count);
@@ -80,7 +79,7 @@ struct ButtonGrid
             at[b.byte][b.bit] = b.control;
     }
 };
-inline constexpr ButtonGrid kButtonGrid {kButtons};
+inline constexpr ButtonGrid kButtonGrid{kButtons};
 
 struct Counter
 {
@@ -173,37 +172,36 @@ namespace djs1000
 // Same bits as the SP-16 for SELECT, BACK, HOME, SHIFT, transport, HOLD, MODE, SCENE, PATTERN, the steps and the BAR
 // keys. The four pad-mode keys are MUTE, HOT SLICE, SLICE and SCALE (no TRACK key). Byte 6 is the DJ section.
 inline constexpr ButtonRole kButtons[] = {
-    {1, 0, Control::UsbStop}, {1, 1, Control::SelectorPush}, {1, 2, Control::Back},            {1, 3, Control::Home},
-    {1, 4, Control::PadModeMute},  {1, 5, Control::PadModeHotSlice}, {1, 6, Control::PadModeSlice},
-    {1, 7, Control::PadModeScale}, {2, 0, Control::Shift},           {2, 1, Control::Rec},
-    {2, 2, Control::Stop},         {2, 3, Control::Play},            {2, 4, Control::StripHold},
-    {2, 5, Control::StripMode},    {2, 6, Control::Scene},           {2, 7, Control::Pattern},
-    {3, 0, Control::Step1},        {3, 1, Control::Step2},           {3, 2, Control::Step3},
-    {3, 3, Control::Step4},        {3, 4, Control::Step5},           {3, 5, Control::Step6},
-    {3, 6, Control::Step7},        {3, 7, Control::Step8},           {4, 0, Control::Step9},
-    {4, 1, Control::Step10},       {4, 2, Control::Step11},          {4, 3, Control::Step12},
-    {4, 4, Control::Step13},       {4, 5, Control::Step14},          {4, 6, Control::Step15},
-    {4, 7, Control::Step16},       {5, 0, Control::Bar1},            {5, 1, Control::Bar2},
-    {5, 2, Control::Bar3},         {5, 3, Control::Bar4},            {5, 5, Control::ExtProject},
-    {5, 6, Control::LiveSampling}, {5, 7, Control::FxSelect},        {6, 1, Control::ExtNudgeUp},
-    {6, 2, Control::ExtNudgeDown}, {6, 3, Control::TempoReset},      {6, 4, Control::TempoRange},
-    {6, 5, Control::Sync},         {6, 6, Control::Master},          {6, 7, Control::FxOn},
+    {1, 0, Control::UsbStop},      {1, 1, Control::SelectorPush}, {1, 2, Control::Back},
+    {1, 3, Control::Home},         {1, 4, Control::PadModeMute},  {1, 5, Control::PadModeHotSlice},
+    {1, 6, Control::PadModeSlice}, {1, 7, Control::PadModeScale}, {2, 0, Control::Shift},
+    {2, 1, Control::Rec},          {2, 2, Control::Stop},         {2, 3, Control::Play},
+    {2, 4, Control::StripHold},    {2, 5, Control::StripMode},    {2, 6, Control::Scene},
+    {2, 7, Control::Pattern},      {3, 0, Control::Step1},        {3, 1, Control::Step2},
+    {3, 2, Control::Step3},        {3, 3, Control::Step4},        {3, 4, Control::Step5},
+    {3, 5, Control::Step6},        {3, 6, Control::Step7},        {3, 7, Control::Step8},
+    {4, 0, Control::Step9},        {4, 1, Control::Step10},       {4, 2, Control::Step11},
+    {4, 3, Control::Step12},       {4, 4, Control::Step13},       {4, 5, Control::Step14},
+    {4, 6, Control::Step15},       {4, 7, Control::Step16},       {5, 0, Control::Bar1},
+    {5, 1, Control::Bar2},         {5, 2, Control::Bar3},         {5, 3, Control::Bar4},
+    {5, 5, Control::ExtProject},   {5, 6, Control::LiveSampling}, {5, 7, Control::FxSelect},
+    {6, 1, Control::ExtNudgeUp},   {6, 2, Control::ExtNudgeDown}, {6, 3, Control::TempoReset},
+    {6, 4, Control::TempoRange},   {6, 5, Control::Sync},         {6, 6, Control::Master},
+    {6, 7, Control::FxOn},
 };
-inline constexpr ButtonGrid kButtonGrid {kButtons};
+inline constexpr ButtonGrid kButtonGrid{kButtons};
 
 // Little-endian cumulative counters: the six knobs under the screen, then the rotary selector.
 inline constexpr Counter kCounters[] = {
-    {0x08, 1, Control::Knob1}, {0x0a, 1, Control::Knob2}, {0x0c, 1, Control::Knob3},
-    {0x0e, 1, Control::Knob4}, {0x10, 1, Control::Knob5}, {0x12, 1, Control::Knob6},
-    {0x14, 1, Control::Selector},
+    {0x08, 1, Control::Knob1}, {0x0a, 1, Control::Knob2}, {0x0c, 1, Control::Knob3},    {0x0e, 1, Control::Knob4},
+    {0x10, 1, Control::Knob5}, {0x12, 1, Control::Knob6}, {0x14, 1, Control::Selector},
 };
 
 // The tempo fader's position (0 at its minus end. The word before it, 0x56, is its centre reference, about 512), FX
 // LEVEL/DEPTH, and the headphones' level knob on the front. The DJS-1000 has no analog headphone volume: the platform
 // applies that knob to PHONES (Imx6Platform.cpp).
-inline constexpr AnalogWord kAnalog[] = {{0x58, false, Control::TempoFader},
-                                          {0x5a, false, Control::FxLevel},
-                                          {0x5c, false, Control::PhonesLevel}};
+inline constexpr AnalogWord kAnalog[] = {
+    {0x58, false, Control::TempoFader}, {0x5a, false, Control::FxLevel}, {0x5c, false, Control::PhonesLevel}};
 
 constexpr int kPadPressureOffset = 0x16, kPadContactOffset = 0x36; // contact above 59 while a pad is held
 constexpr int kTouchXOffset = 0x5e, kTouchYOffset = 0x60;
@@ -216,8 +214,9 @@ struct TwoBitLamp
 {
     std::uint8_t byte, shift; // byte 0 = no such lamp
 };
-inline constexpr auto kTwoBit = [] {
-    std::array<TwoBitLamp, 0x49> t {};
+inline constexpr auto kTwoBit = []
+{
+    std::array<TwoBitLamp, 0x49> t{};
     const std::uint8_t ids[][3] = {
         {0x00, 0x69, 0}, {0x01, 0x6a, 6}, {0x02, 0x6b, 0}, {0x03, 0x6b, 2}, {0x04, 0x69, 2}, {0x05, 0x69, 4},
         {0x06, 0x69, 6}, {0x07, 0x67, 0}, {0x08, 0x67, 2}, {0x09, 0x67, 4}, {0x0a, 0x67, 6}, {0x0b, 0x65, 0},
@@ -234,8 +233,9 @@ inline constexpr auto kTwoBit = [] {
 
 // pads, steps, keys and indicators, MODE's four lamps, strip LEDs, BAR keys, bar position lamps
 constexpr std::size_t kLampCount = 16 + 16 + 17 + 4 + 8 + 4 + 4;
-inline constexpr auto kLamps = [] {
-    std::array<LampRole, kLampCount> t {};
+inline constexpr auto kLamps = []
+{
+    std::array<LampRole, kLampCount> t{};
     std::size_t k = 0;
     for (int i = 1; i <= 16; ++i)
         t[k++] = {hal::pad(i), true, static_cast<std::uint8_t>(16 + i - 1)};
@@ -255,8 +255,8 @@ inline constexpr auto kLamps = [] {
     for (const auto& m : keys)
         t[k++] = m;
     // MODE's lamps, in the order MODE steps through them
-    const Control modes[] = {Control::StripModePitch, Control::StripModeRepeat,
-                                 Control::StripModeUser1, Control::StripModeUser2};
+    const Control modes[] = {Control::StripModePitch, Control::StripModeRepeat, Control::StripModeUser1,
+                             Control::StripModeUser2};
     for (int i = 0; i < 4; ++i)
         t[k++] = {modes[i], false, static_cast<std::uint8_t>(0x07 + i)};
     for (int i = 0; i < 8; ++i) // 0x0c at the bottom of the strip
@@ -266,11 +266,13 @@ inline constexpr auto kLamps = [] {
     for (int i = 0; i < 4; ++i)
         t[k++] = {bars[i], false, static_cast<std::uint8_t>(0x3f + i)};
     for (int i = 1; i <= 4; ++i)
-        t[k++] = {static_cast<Control>(static_cast<int>(Control::BarPosition1) + i - 1), false, static_cast<std::uint8_t>(0x43 + i - 1)};
+        t[k++] = {static_cast<Control>(static_cast<int>(Control::BarPosition1) + i - 1), false,
+                  static_cast<std::uint8_t>(0x43 + i - 1)};
     return t;
 }();
-inline constexpr auto kLampIndex = [] {
-    std::array<std::int8_t, hal::kControlCount> t {};
+inline constexpr auto kLampIndex = []
+{
+    std::array<std::int8_t, hal::kControlCount> t{};
     t.fill(-1);
     for (std::size_t i = 0; i < kLamps.size(); ++i)
         t[static_cast<std::size_t>(kLamps[i].control)] = static_cast<std::int8_t>(i);

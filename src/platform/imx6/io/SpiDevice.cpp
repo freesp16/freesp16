@@ -61,13 +61,12 @@ base::Result<void> SpiDevice::open(std::span<const SpiStep> steps, bool keepRunn
         std::uint8_t timerOn = 0;
         std::uint16_t bits = 0;
         std::uint32_t bytes = 0, interval = 0;
-        if (ioctl_(fd_, 0x80017001UL, &timerOn) == 0 && timerOn &&
-            ioctl_(fd_, 0x80027003UL, &bits) == 0 && bits == 32 &&
-            ioctl_(fd_, 0x80047004UL, &bytes) == 0 && bytes == 128 &&
+        if (ioctl_(fd_, 0x80017001UL, &timerOn) == 0 && timerOn && ioctl_(fd_, 0x80027003UL, &bits) == 0 &&
+            bits == 32 && ioctl_(fd_, 0x80047004UL, &bytes) == 0 && bytes == 128 &&
             ioctl_(fd_, 0x80047002UL, &interval) == 0 && interval == 2)
         {
             std::uint8_t endian = 1;
-            (void) ioctl_(fd_, kReqSetEndian, &endian);
+            (void)ioctl_(fd_, kReqSetEndian, &endian);
             keepRunning_ = true;
             return {};
         }

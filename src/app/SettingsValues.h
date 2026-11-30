@@ -39,7 +39,11 @@ public:
 
     // The project-stored keys go to `bus`'s project (null: kept here like the rest).
     bool liveMidiSync() const noexcept { return liveSyncSource_ == 1; }
-    void setLiveSyncSource(int source) noexcept { liveSyncSource_ = source; ++revision_; }
+    void setLiveSyncSource(int source) noexcept
+    {
+        liveSyncSource_ = source;
+        ++revision_;
+    }
     void attachProject(edit::CommandBus* bus) noexcept { bus_ = bus; }
 
     // Text preferences ("" when not set).

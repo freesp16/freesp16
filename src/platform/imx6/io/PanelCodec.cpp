@@ -105,9 +105,8 @@ void PanelDecoder::decode(const std::uint8_t* f, std::int64_t t, EventBatch& out
     auto event = [&](Kind k, Control c, int v) { out.push({k, c, static_cast<std::int16_t>(v), src, t}); };
 
     const bool djs = config_.djs1000;
-    const auto word = [djs](const std::uint8_t* p) -> std::uint16_t {
-        return djs ? static_cast<std::uint16_t>(p[0] | p[1] << 8) : be16(p);
-    };
+    const auto word = [djs](const std::uint8_t* p) -> std::uint16_t
+    { return djs ? static_cast<std::uint16_t>(p[0] | p[1] << 8) : be16(p); };
     const auto& buttons = djs ? djs1000::kButtonGrid : kButtonGrid;
     const auto& counters = djs ? djs1000::kCounters : kCounters;
     const auto& analog = djs ? djs1000::kAnalog : kAnalog;

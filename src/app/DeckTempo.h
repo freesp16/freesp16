@@ -10,9 +10,21 @@ class DeckTempo
 {
 public:
     std::function<bool(double)> post;
-    void move(int raw) { raw_ = raw; apply(false); }
-    void nextRange() { range_ = (range_ + 1) % 4; apply(false); }
-    void toggleReset() { reset_ = ! reset_; apply(false); }
+    void move(int raw)
+    {
+        raw_ = raw;
+        apply(false);
+    }
+    void nextRange()
+    {
+        range_ = (range_ + 1) % 4;
+        apply(false);
+    }
+    void toggleReset()
+    {
+        reset_ = ! reset_;
+        apply(false);
+    }
     bool reset() const noexcept { return reset_; }
     void frame(double bpm, std::uint64_t blocks, bool following, bool nudging);
 

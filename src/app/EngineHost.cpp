@@ -28,7 +28,8 @@ EngineHost::EngineHost(int outputChannels, int inputChannels, double rate, Chann
     const int unitPairs = static_cast<int>(djs ? std::size(kDjsPairs) : std::size(kPairs));
     pairs_ = std::clamp(outputChannels / 2, 1, unit ? unitPairs : kDesktopPairs);
     // The unit: LINE IN L/R, then the analog filter's return L/R (model/InputCodes.h kInReturnL/R).
-    inputs_ = std::clamp(inputChannels, 0, map == ChannelMap::UnitCodecs ? model::input::kInReturnR + 1 : model::input::kInLineR + 1);
+    inputs_ = std::clamp(inputChannels, 0,
+                         map == ChannelMap::UnitCodecs ? model::input::kInReturnR + 1 : model::input::kInLineR + 1);
     engine::EngineConfig config;
     config.sampleRate = base::kEngineRate;
     if (std::abs(rate - base::kEngineRate) > 0.5)
@@ -83,7 +84,8 @@ void EngineHost::process(const hal::AudioIO& io) noexcept
         {
             const int dev = 2 * k + side;
             if (dev < devOut)
-                out_[static_cast<std::size_t>(2 * static_cast<int>(devicePorts_[k]) + side)] = io.outputs[static_cast<std::size_t>(dev)];
+                out_[static_cast<std::size_t>(2 * static_cast<int>(devicePorts_[k]) + side)] =
+                    io.outputs[static_cast<std::size_t>(dev)];
         }
     // A mono device: MAIN L only; the right side goes nowhere.
     for (int c = 0; c < std::min(inputs_, static_cast<int>(io.inputs.size())); ++c)

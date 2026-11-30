@@ -132,8 +132,10 @@ SurfaceHost::SurfaceHost(gui::Shell& shell, edit::CommandBus& bus, EngineHost* e
       perf_(bus, engine != nullptr ? &engine->bridge() : nullptr), recorder_(bus), port_(std::make_unique<Port>(shell, perf_, platform)),
       router_(perf_, *port_)
 {
-    deckTempo_.post = [this](double bpm) {
-        return engine_ && engine_->bridge().setParam(params::ParamId::ProjectTempo, base::Scope::project(), static_cast<float>(bpm));
+    deckTempo_.post = [this](double bpm)
+    {
+        return engine_ && engine_->bridge().setParam(params::ParamId::ProjectTempo, base::Scope::project(),
+                                                     static_cast<float>(bpm));
     };
     router_.log = [](const std::string& line) { APP_LOG_DEBUG("surface", "%s", line.c_str()); };
     // The ANALOG FILTER section: ACTIVE toggles afs.active, DRIVE and HP CUTOFF set their afs.* values (0–1023; LP
@@ -223,13 +225,16 @@ bool SurfaceHost::deckControl(const hal::ControlEvent& e)
                 if (const auto* spec = shell_.values().spec(key))
                 {
                     const float t = std::clamp(static_cast<float>(e.value) / 1023.0f, 0.0f, 1.0f);
-                    shell_.values().set(key, shell_.state().trackScope(), spec->minValue + t * (spec->maxValue - spec->minValue));
+                    shell_.values().set(key, shell_.state().trackScope(),
+                                        spec->minValue + t * (spec->maxValue - spec->minValue));
                 }
         }
         break;
     }
-    case C::PadModeHotSlice: break;
-    default: return false;
+    case C::PadModeHotSlice:
+        break;
+    default:
+        return false;
     }
     return true;
 }
@@ -266,8 +271,7 @@ bool SurfaceHost::frame(double nowMs, const engine::UiFeed* feed)
     {
         if (platform_ && platform_->board().id == "djs1000")
             deckTempo_.frame(static_cast<double>(feed->bpm), feed->blocks,
-                             settings_ && settings_->get("midi.syncSource", 0) != 0,
-                             perf_.nudging() != 0);
+                             settings_ && settings_->get("midi.syncSource", 0) != 0, perf_.nudging() != 0);
         perf_.observe(feed->playing, feed->scene, feed->pattern, feed->blocks);
         perf_.observeQueued(feed->pendingScene, feed->pendingPattern);
     }
@@ -322,7 +326,8 @@ void SurfaceHost::paintLamps(double nowMs, const engine::UiFeed* feed)
         const auto lit = [](bool on) { return on ? surface::LampMode::On : surface::LampMode::Off; };
         const auto* fx = shell_.viewAs<FxSlotsView>("fx.slots");
         const auto& master = fxSlotOf(fx, FxSlot::Master);
-        f[hal::Control::FxOn].mode = lit(fx && fxActive(FxSlot::Master, fx->mode) && ! fxIsNone(master.effect) && ! master.bypass);
+        f[hal::Control::FxOn].mode =
+            lit(fx && fxActive(FxSlot::Master, fx->mode) && ! fxIsNone(master.effect) && ! master.bypass);
         f[hal::Control::TempoReset].mode = lit(deckTempo_.reset());
         f[hal::Control::LiveSampling].mode = lit(port_->showing(Destination::LiveSampling));
         f[hal::Control::Sync].mode = lit(settings_ && settings_->get("midi.syncSource", 0) != 0);
