@@ -262,7 +262,8 @@ bool SurfaceHost::frame(double nowMs, const engine::UiFeed* feed)
     if (feed != nullptr)
     {
         if (platform_ && platform_->board().id == "djs1000")
-            deckTempo_.frame(feed->bpm, feed->blocks, settings_ && settings_->get("midi.syncSource", 0) != 0,
+            deckTempo_.frame(static_cast<double>(feed->bpm), feed->blocks,
+                             settings_ && settings_->get("midi.syncSource", 0) != 0,
                              perf_.nudging() != 0);
         perf_.observe(feed->playing, feed->scene, feed->pattern, feed->blocks);
         perf_.observeQueued(feed->pendingScene, feed->pendingPattern);
