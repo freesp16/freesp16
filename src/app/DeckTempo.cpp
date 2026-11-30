@@ -1,3 +1,4 @@
+// Apply DJS-1000 pitch changes around the current project tempo.
 #include "app/DeckTempo.h"
 
 #include "model/MusicTime.h"

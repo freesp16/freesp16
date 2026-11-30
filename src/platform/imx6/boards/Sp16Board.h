@@ -1,7 +1,6 @@
-// The TORAIZ SP-16 board profile (plan §13.1, decision D6): constexpr data — the logical ports the unit has, its
-// codec topology (which PCM and which TDM slots carry each port), the analog filter loop and the screen.
+// Board profiles and codec routing for the TORAIZ SP-16 and DJS-1000.
 //
-// Audio (one 44.1 kHz domain, 22.5792 MHz; sp16-emulator docs/audio-jack-map.md, v1 MIX-032):
+// SP-16 audio (one 44.1 kHz domain, 22.5792 MHz; sp16-emulator docs/audio-jack-map.md, v1 MIX-032):
 //   hw:ak4458audio,0  AUD4 TDM, 16 channels S16_LE in 8 two-channel DAC slots where only the even channel carries
 //                     audio: MAIN = 12/14 (grade O, observed), OUT 3-4 = 8/10, OUT 5-6 = 4/6 (grade I, inferred),
 //                     OUT 7-8 = 0/2; the odd channels are padding written as 0. The setting audio_map corrects the
@@ -9,6 +8,10 @@
 //   hw:ak4452audio,0  AUD5 PHONES playback S24_LE (−6 dB fixed gain, F111) + LINE IN capture (AK5386) S24_LE; the
 //                     clock master for AUD6.
 //   hw:ak4452audio,1  AUD6 the analog filter's send (playback) and return (capture): never snd_pcm_link'ed.
+//
+// DJS-1000 audio at 44.1 kHz:
+//   hw:ak4452audio,1  MAIN stereo playback in S24_LE.
+//   hw:ak4452audio,0  PHONES playback and LINE IN capture in S24_LE.
 #pragma once
 
 #include "hal/Board.h"
@@ -28,7 +31,7 @@ inline constexpr hal::BoardProfile kSp16 {
     480,
 };
 
-inline constexpr hal::BoardProfile kDjs1000{
+inline constexpr hal::BoardProfile kDjs1000 {
     "djs1000",
     "DJS-1000",
     hal::bit(hal::OutputPort::Main) | hal::bit(hal::OutputPort::Phones),

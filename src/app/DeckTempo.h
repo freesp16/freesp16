@@ -1,3 +1,4 @@
+// The DJS-1000 pitch fader and its live tempo state.
 #pragma once
 
 #include <cstdint>
@@ -29,6 +30,7 @@ public:
     void frame(double bpm, std::uint64_t blocks, bool following, bool nudging);
 
 private:
+    // The ranges chosen for freesp16.
     static constexpr int kRanges[] = {6, 10, 16, 50};
     static constexpr int kFaderCentre = 512, kFaderDeadZone = 8, kFaderHalf = 511;
     static constexpr std::uint64_t kSettleBlocks = 32;

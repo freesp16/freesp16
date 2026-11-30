@@ -1,7 +1,7 @@
 # freesp16
 
-A free, open-source sampler and groovebox app for the Pioneer DJ TORAIZ SP-16 and DJS-1000. It runs on the instrument from a USB
-stick, without flashing or changing anything on the instrument, and on the Linux desktop.
+A free, open-source sampler and groovebox app for the Pioneer DJ TORAIZ SP-16 and DJS-1000.
+It runs on the instrument from a USB stick, without flashing or changing anything on the instrument, and on the Linux desktop.
 
 ![The home screen](.github/screenshot.png)
 
@@ -47,11 +47,7 @@ How the two fit together (the menu's side:
   is written to the instrument's internal memory. The `key=value` lines of `<id>.conf` on the stick reach the app as
   `<ID>_<KEY>` environment variables (`FREESP16_AUDIO_PERIOD` for `audio_period=` in `freesp16.conf`), which it
   reads as its settings; the command line (`args=` in `freesp16.ini`) wins over them.
-- The same executable runs on both units. On the DJS-1000 it uses MAIN, PHONES and LINE IN.
-  The front-panel PHONES LEVEL knob controls the headphone output.
-- On the DJS-1000, SAMPLING opens FreeSP's LIVE SAMPLING screen. FX selects the master effect,
-  FX ON toggles bypass and LEVEL controls the mix where available. The tempo fader supports RANGE and RESET.
-  SYNC toggles external tempo following and MASTER toggles MIDI clock output. HOT SLICE is unassigned.
+- The same executable runs on both units. The boot menu identifies the model at launch.
 - When freesp16 quits, the boot menu comes back. The menu remembers the last app and starts it on its own after a
   short countdown next time.
 - The menu can also run a copy encrypted with the unit's key (`freesp16.enc`, made with the menu's
@@ -82,6 +78,16 @@ included (they stay unsaved until you SAVE).
 To update freesp16, copy a new `freesp16` over the old one; `freesp16-data/` stays. To go back to the stock software,
 choose it in the boot menu, or remove the stick and switch the instrument off and on. The
 [installation guide](https://freesp16.github.io/install/hardware/) on the website has screenshots and troubleshooting.
+
+## DJS-1000 controls
+
+The app uses MAIN, PHONES and LINE IN. The front-panel PHONES LEVEL knob controls headphone gain.
+SAMPLING opens LIVE SAMPLING. FX selects the master effect, FX ON toggles bypass and LEVEL adjusts its mix
+where available. The tempo fader supports RANGE and RESET. SYNC toggles external tempo following and MASTER
+toggles MIDI clock output. HOT SLICE is unassigned.
+
+To override model detection, pass `--unit=djs1000` or set `FREESP16_UNIT=djs1000` before launch.
+Use `sp16` to select the SP-16. The boot menu also forwards `unit=` from the stick's app settings.
 
 ## Run on the Linux desktop
 

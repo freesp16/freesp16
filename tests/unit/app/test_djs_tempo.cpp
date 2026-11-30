@@ -1,3 +1,4 @@
+// Check DJS-1000 tempo offsets, reset and external sync.
 #include "app/DeckTempo.h"
 
 #include <catch_amalgamated.hpp>

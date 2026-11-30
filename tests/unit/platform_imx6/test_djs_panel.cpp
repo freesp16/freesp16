@@ -1,3 +1,4 @@
+// Check the DJS-1000 panel controls and lamp frames.
 #include "platform/imx6/io/PanelCodec.h"
 
 #include <catch_amalgamated.hpp>
