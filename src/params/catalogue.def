@@ -159,13 +159,13 @@ APP_PARAM(ScaleKey, APP_ON(Track, PadScale, keyShift, padScale.keyShift),
     .minValue = -12, .maxValue = 12, .flags = kBipolar, .scope = ParamScope::Track)
 APP_PARAM(ScaleWindow, APP_ON(Track, PadScale, windowOffset, padScale.windowOffset),
     .key = "scale.window", .label = "AREA", .shortLabel = "AREA", .group = "SCALE", .type = ParamType::Integer,
-    .minValue = -2, .maxValue = 2, .flags = kBipolar, .scope = ParamScope::Track)
+    .minValue = -24, .maxValue = 12, .flags = kBipolar, .scope = ParamScope::Track)
 APP_PARAM(MidiScaleType, APP_ON(Track, MidiScale, type, midiScale.type),
     .key = "midi.scale.type", .label = "SCALE", .shortLabel = "SCALE", .group = "SCALE", .type = ParamType::Enum,
     .minValue = 0, .maxValue = 21, .enumLabels = kScaleLabels, .scope = ParamScope::Track)
 APP_PARAM(MidiScaleArea, APP_ON(Track, MidiScale, position, midiScale.position),
     .key = "midi.scale.area", .label = "AREA", .shortLabel = "AREA", .group = "SCALE", .type = ParamType::Integer,
-    .minValue = -2, .maxValue = 2, .flags = kBipolar, .scope = ParamScope::Track)
+    .minValue = -24, .maxValue = 12, .flags = kBipolar, .scope = ParamScope::Track)
 APP_PARAM(MidiScaleRoot, APP_ON(Track, MidiScale, rootNote, midiScale.rootNote),
     .key = "midi.scale.root", .label = "ROOT NOTE", .shortLabel = "ROOT", .group = "SCALE", .type = ParamType::Note,
     .minValue = 0, .maxValue = 119, .defaultValue = 60, .scope = ParamScope::Track)

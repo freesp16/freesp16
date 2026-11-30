@@ -66,7 +66,7 @@ struct UiState
     bool playing = false, recArmed = false, dirty = false;
     bool shift = false; // SHIFT held: fine steps + FINE captions (UID-161)
     int stepHeld = 0;   // 1–16 while a step key is held (UID-166), 0 = none
-    int shownBar = 0;   // 0–3: the bar the step keys address (SEQUENCE's BAR, command seq.showBar)
+    int shownBar = 0;   // 0–3: the bar the step keys show, toggle and lock on (the BAR keys, SEQUENCE's BAR)
     // BYPASS mode (UI-221): lit by the context bar's BYPASS; while on, a tap or push on a bypassable module toggles
     // its bypass instead of focusing or opening it. Ends with a second BYPASS tap or when the screen changes.
     bool bypassMode = false;

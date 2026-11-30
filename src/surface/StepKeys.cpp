@@ -21,6 +21,11 @@ int StepKeys::bars() const noexcept
     return std::clamp((length + kKeys - 1) / kKeys, 1, kBars);
 }
 
+int StepKeys::shownBar() const
+{
+    return std::clamp(shell_.shownBar() + 1, 1, bars());
+}
+
 void StepKeys::select(int scene, int pattern)
 {
     perf_.requestPattern(scene, pattern);
@@ -65,7 +70,7 @@ bool StepKeys::stepKey(int key, bool pressed)
         }
         else if (heldStep_ == key)
         {
-            const int step = (shownBar_ - 1) * kKeys + key - 1;
+            const int step = (shownBar() - 1) * kKeys + key - 1;
             if (! lockWritten_ && step < perf_.patternLength(scene, pattern))
                 perf_.toggleStep(scene, pattern, shell_.selectedTrack(), step);
             heldStep_ = 0;
@@ -101,7 +106,7 @@ bool StepKeys::barKey(int bar)
     if (mode_ == KeyMode::Length)
         perf_.setPatternLength(perf_.currentScene(), perf_.currentPattern(), bar * kKeys);
     else if (mode_ == KeyMode::Off)
-        shownBar_ = std::min(bar, bars());
+        shell_.showBar(std::min(bar, bars()) - 1);
     return true;
 }
 
@@ -110,6 +115,9 @@ void StepKeys::lamps(LampFrame& f, int playStep, double beatPhase, bool playing)
     const int curScene = perf_.currentScene(), curPattern = perf_.currentPattern();
     const int pendPattern = perf_.pendingPattern();
     const int pendScene = pendPattern >= 0 ? perf_.pendingScene() : -1;
+    const int bar = shownBar(), playingBar = playing && playStep >= 0 ? playStep / kKeys + 1 : 0;
+    // Every mode: the BAR keys show the pattern length and the position lamps the playing bar (UI-155).
+    barLamps(bars(), bar, playingBar, playing, beatPhase, f);
     std::array<SlotState, kKeys> slots {};
     std::array<std::uint32_t, kKeys> rgb {};
     switch (mode_)
@@ -146,19 +154,16 @@ void StepKeys::lamps(LampFrame& f, int playStep, double beatPhase, bool playing)
     }
     case KeyMode::Off: break;
     }
-    // Step entry: the shown bar of the selected track (UI-153), the playing step white.
+    // Step entry: the shown bar of the selected track (UI-153), its locked steps, the playing step white.
     const int track = shell_.selectedTrack();
     const int length = perf_.patternLength(curScene, curPattern);
+    const int first = (bar - 1) * kKeys;
     std::array<std::uint8_t, kKeys> trig {};
-    for (int k = 0; k < kKeys; ++k)
-    {
-        const int step = (shownBar_ - 1) * kKeys + k;
-        trig[static_cast<std::size_t>(k)] =
-            step < length ? static_cast<std::uint8_t>(perf_.stepTrig(curScene, curPattern, track, step)) : 0;
-    }
-    const int bar0 = shownBar_ - 1;
-    const int play = playing && playStep >= 0 && playStep / kKeys == bar0 ? playStep % kKeys + 1 : 0;
-    sequenceStepLamps(trig, ledColour(perf_.track(curScene, track).colour), play, f);
-    barLamps(bars(), shownBar_, playing && playStep >= 0 ? playStep / kKeys + 1 : 0, playing, beatPhase, f);
+    for (int k = 0; k < kKeys && first + k < length; ++k)
+        trig[static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(perf_.stepTrig(curScene, curPattern, track, first + k));
+    const auto locked = static_cast<std::uint16_t>(perf_.lockedSteps(curScene, curPattern, track) >> first &
+                                                   ((std::uint64_t {1} << std::min(kKeys, length - first)) - 1));
+    const int play = playingBar == bar ? playStep % kKeys + 1 : 0;
+    sequenceStepLamps(trig, locked, ledColour(perf_.track(curScene, track).colour), play, f);
 }
 } // namespace surface

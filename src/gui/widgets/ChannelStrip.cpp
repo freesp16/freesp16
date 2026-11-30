@@ -13,33 +13,29 @@ namespace gui
 namespace
 {
 namespace tk = ::gui::tokens;
-constexpr float kPi = 3.14159265f;
 } // namespace
 
-void ChannelStrip::arc(DrawList& dl, float cx, float cy, float r, float a0, float a1, float width, std::uint32_t c)
-{
-    if (a1 < a0)
-        std::swap(a0, a1);
-    const float len = (a1 - a0) * r, h = width * 0.5f;
-    const int n = std::max(1, static_cast<int>(std::ceil(len / 1.5f)));
-    for (int i = 0; i <= n; ++i)
-    {
-        const float a = a0 + (a1 - a0) * static_cast<float>(i) / static_cast<float>(n);
-        dl.fill({cx + r * std::cos(a) - h, cy + r * std::sin(a) - h, width, width}, c, h);
-    }
-}
-
-void ChannelStrip::miniRing(DrawList& dl, const UiContext& ctx, float cx, float cy, float v, bool bipolar,
-                            std::uint32_t colour, std::string_view letter, bool dim)
+void ChannelStrip::miniBar(DrawList& dl, const UiContext& ctx, float x, float cy, float v, bool bipolar,
+                           std::uint32_t colour, std::string_view letter, bool dim)
 {
     const auto& p = ctx.palette;
-    constexpr float r = 12;
-    dl.fill({cx - r, cy - r, 2 * r, 2 * r}, p.surface3, r);
-    const float a0 = kPi * 0.75f, a1 = kPi * 2.25f;
-    const float st = bipolar ? kPi * 1.5f : a0, en = a0 + (a1 - a0) * std::clamp(v, 0.0f, 1.0f);
-    if (std::fabs(en - st) > 0.02f)
-        arc(dl, cx, cy, r, st, en, 3, dim ? theme::withOpacity(colour, 0.4f) : colour);
-    dl.text(cx, cy + 1, Align::Centre, TextStyleId::Caption, dim ? p.text3 : p.text2, letter);
+    const auto c = dim ? theme::withOpacity(colour, 0.4f) : colour;
+    dl.text(x + 8, cy + 1, Align::Centre, TextStyleId::Caption, dim ? p.text3 : p.text2, letter);
+    constexpr float h = 4;
+    const float x0 = x + 16, w = kW - 16 - 4, y = cy - h / 2;
+    dl.fill({x0, y, w, h}, p.surface3, h / 2);
+    const float vx = x0 + w * std::clamp(v, 0.0f, 1.0f);
+    if (! bipolar)
+    {
+        if (vx - x0 > 0.5f)
+            dl.fill({x0, y, vx - x0, h}, c, h / 2);
+        return;
+    }
+    const float mid = x0 + w / 2;
+    dl.fill({mid - 0.5f, y - 2, 1, h + 4}, p.text3); // the centre tick
+    if (std::fabs(vx - mid) > 0.5f)
+        dl.fill({std::min(mid, vx), y, std::fabs(vx - mid), h}, c);
+    dl.fill({vx - 1, y - 2, 2, h + 4}, c, 1); // the thumb
 }
 
 void ChannelStrip::draw(DrawList& dl, const UiContext& ctx, const ChannelStripModel& m)
@@ -49,17 +45,17 @@ void ChannelStrip::draw(DrawList& dl, const UiContext& ctx, const ChannelStripMo
     const float x = r.x, cx = x + kW / 2;
     const bool output = m.variant == ChannelStripModel::Variant::Output;
     const bool assigned = m.outAssign != "--" && ! m.outAssign.empty();
-    if (output)
+    if (output) // the badge runs 4 lpx into the empty SEND row
     {
-        dl.fill({x, 152, kW, 28}, p.surface2, tk::radiusXs);
-        dl.text(cx, 167, Align::Centre, TextStyleId::Caption, assigned ? p.text1 : p.text3, m.outAssign);
+        dl.fill({x, kOutY, kW, kRowH + 4}, p.surface2, tk::radiusXs);
+        dl.text(cx, kOutY + 10, Align::Centre, TextStyleId::Caption, assigned ? p.text1 : p.text3, m.outAssign);
     }
     else
-        dl.text(cx, 162, Align::Centre, TextStyleId::Caption, assigned ? p.text2 : p.text3, m.outAssign);
+        dl.text(cx, kOutY + 8, Align::Centre, TextStyleId::Caption, assigned ? p.text2 : p.text3, m.outAssign);
     const bool dim = m.mute;
     if (! output && ! m.midi)
-        miniRing(dl, ctx, cx, 192, m.send01, false, m.colour, "S", dim);
-    miniRing(dl, ctx, cx, 228, 0.5f + 0.5f * std::clamp(m.pan, -1.0f, 1.0f), true, m.colour, "P", dim);
+        miniBar(dl, ctx, x, kSendY + kRowH / 2, m.send01, false, m.colour, "S", dim);
+    miniBar(dl, ctx, x, kPanY + kRowH / 2, 0.5f + 0.5f * std::clamp(m.pan, -1.0f, 1.0f), true, m.colour, "P", dim);
     if (! output)
     {
         const struct
@@ -68,12 +64,12 @@ void ChannelStrip::draw(DrawList& dl, const UiContext& ctx, const ChannelStripMo
             bool on;
             std::uint32_t c;
             float y;
-        } toggles[] = {{"MUTE", m.mute, p.accent, 252}, {"SOLO", m.solo, p.warn, 300}};
+        } toggles[] = {{"MUTE", m.mute, p.accent, kMuteY}, {"SOLO", m.solo, p.warn, kSoloY}};
         for (const auto& t : toggles)
         {
-            dl.fill({x, t.y, kW, 44}, p.surface2, tk::radiusS);
-            dl.fill({x + 8, t.y + 6, kW - 16, 3}, t.on ? t.c : p.borderStrong, 1.5f);
-            dl.text(cx, t.y + 26, Align::Centre, TextStyleId::Caption, t.on ? p.text1 : p.text2, t.label);
+            dl.fill({x, t.y, kW, kToggleH}, p.surface2, tk::radiusS);
+            dl.fill({x + 8, t.y + 4, kW - 16, 3}, t.on ? t.c : p.borderStrong, 1.5f); // the LED
+            dl.text(cx, t.y + 18, Align::Centre, TextStyleId::Caption, t.on ? p.text1 : p.text2, t.label);
         }
     }
     MeterModel mm;
@@ -90,14 +86,16 @@ void ChannelStrip::draw(DrawList& dl, const UiContext& ctx, const ChannelStripMo
 
     const auto chip = m.hasContent ? m.colour : m.colourDim;
     const float chipR = x + kW - 4;
-    dl.fill({x + 4, 572, kW - 8, 32}, m.mute ? theme::withOpacity(chip, 0.45f) : chip, tk::radiusXs);
+    dl.fill({x + 4, kChipY, kW - 8, kChipH}, m.mute ? theme::withOpacity(chip, 0.45f) : chip, tk::radiusXs);
     char number[4];
     std::snprintf(number, sizeof number, "%d", m.track);
-    dl.text(cx, 589, Align::Centre, TextStyleId::BodyStrong, m.hasContent ? p.onAccent : p.text1, number);
-    if (m.mute) // 10 lpx ✕ mute glyph on the chip
+    dl.text(cx, kChipY + kChipH / 2 + 1, Align::Centre, TextStyleId::Caption, m.hasContent ? p.onAccent : p.text1,
+            number);
+    if (m.mute) // 8 lpx ✕ mute glyph on the chip's right
     {
-        glyph::line(dl, chipR - 10, 576, chipR - 2, 584, 1.5f, p.text1);
-        glyph::line(dl, chipR - 2, 576, chipR - 10, 584, 1.5f, p.text1);
+        const float gy = kChipY + (kChipH - 8) / 2;
+        glyph::line(dl, chipR - 10, gy, chipR - 2, gy + 8, 1.5f, p.text1);
+        glyph::line(dl, chipR - 2, gy, chipR - 10, gy + 8, 1.5f, p.text1);
     }
     if (m.selected) // one thin outline inside the strip (1 device px at x0.625): no ring over the neighbours
         dl.stroke({x + 0.8f, r.y + 0.8f, kW - 1.6f, r.h - 1.6f}, m.colour, 1.6f, tk::radiusS);

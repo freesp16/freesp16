@@ -64,7 +64,7 @@ using Kind = hal::ControlEvent::Kind;
 
 constexpr int kSyncProDjLink = -1; // syncPorts_ of the PRO DJ LINK option (midi.syncSource 2)
 constexpr int kSyncAudioIn = -2;   // syncPorts_ of the AUDIO IN option (midi.syncSource 3, v2)
-constexpr float kX = 16, kW = 1240, kTitleW = 1248, kListY = 200, kListBottom = 608, kRowH = 44, kHeaderH = 36;
+constexpr float kX = 16, kW = 1240, kTitleW = 1248, kListY = 200, kListBottom = layout::contentBottom, kRowH = 44, kHeaderH = 36;
 constexpr float kValueX = 664, kDividerX = 640, kCellX = 648, kCellW = 600;
 constexpr int kInlineMax = 8;  // UID-878: more values than this open a ListPopup
 constexpr int kMaxPorts = 8;   // MIDI ports (DIN + USB on the unit; 8 is v1's)
@@ -164,6 +164,7 @@ constexpr RowSpec kPadRows[] = {
     {kValue, "SENSITIVITY", "pads.sensitivity"},
     {kValue, "MODE SELECT RESPONSE", "pads.modeSelectResponse"},
     {kValue, "PAD/BUTTON BRIGHTNESS", "lamps.brightness"},
+    {kValue, "MUTE LED BRIGHTNESS", "lamps.mutedBrightness"}, // own: how bright a muted pad stays (OFF = dark)
 };
 constexpr RowSpec kStripRows[] = {
     {kAction, "USER1 SETTING", {}, "utility.touchStrip.user1"},
@@ -698,7 +699,7 @@ public:
         sm.total = static_cast<float>(rows_.size());
         sm.visible = static_cast<float>(shown);
         sm.first = static_cast<float>(first_);
-        Scrollbar::draw(dl, ctx, {1256, 204, 4, 400}, sm);
+        Scrollbar::draw(dl, ctx, {1256, 204, 4, kListBottom - 4 - 204}, sm);
     }
 
     bool handle(const hal::ControlEvent& e, UiContext&) override

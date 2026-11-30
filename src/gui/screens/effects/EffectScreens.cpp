@@ -55,12 +55,12 @@ using Control = FxOptionView::Control;
 constexpr int kKnobs = base::kKnobs;
 constexpr int kMaxSegments = 8; // a Segmented option shows at most this many items
 
-constexpr RectF kPanel {16, 152, 1248, 456};
+constexpr RectF kPanel {16, layout::contentTop, 1248, layout::contentH};
 constexpr RectF kBanner {24, 240, 1216, 80};
 constexpr RectF kBannerButton {1032, 252, 192, 56};
 constexpr RectF kSelectFx {1056, 160, 192, 56}, kBypass {896, 160, 144, 56}, kBusPage {640, 160, 240, 56};
 constexpr RectF kMixHint {400, 172, 224, 32};
-constexpr float kOptionY = 240, kOptionH = 80, kKnobY = 548, kKnobR = 36;
+constexpr float kOptionY = 240, kOptionH = 80, kKnobY = fxvis::kKnobY, kKnobR = fxvis::kKnobR; // knobs on the bottom
 constexpr std::string_view kBusItems[] = {"MASTER", "SEND"};
 constexpr RectF cell(int c0, int span = 1) noexcept
 {
@@ -149,7 +149,7 @@ public:
         paintHeader(dl, ctx);
         if (fxIsNone(slot().effect))
         {
-            dl.text(640, 380, Align::Centre, TextStyleId::Body, p.text3,
+            dl.text(640, kPanel.y + kPanel.h / 2, Align::Centre, TextStyleId::Body, p.text3,
                     "No effect in this slot. SELECT FX to choose one.");
             return;
         }
@@ -255,7 +255,7 @@ private:
     bool lockedValue(const ColumnSpec& s, std::string_view key, float& v) const
     {
         const auto& st = host_->state();
-        return st.stepHeld > 0 && s.lockable && host_->values().lockOf(key, st.trackScope(), st.stepHeld, v);
+        return st.stepHeld > 0 && s.lockable && host_->values().lockOf(key, st.trackScope(), st.heldPatternStep(), v);
     }
     std::uint32_t ink(const tk::Palette& p) const noexcept
     {
@@ -476,7 +476,7 @@ private:
             draw::hline(dl, std::min(bx, knobX(first)), std::max(bx, knobX(last)), 328, p.borderStrong);
             for (int n = first; n <= last; ++n)
                 if ((sv.bracketKnobs >> n) & 1u)
-                    draw::vline(dl, knobX(n), 328, 508, p.borderStrong);
+                    draw::vline(dl, knobX(n), 328, kKnobY - kKnobR - 4, p.borderStrong);
         }
     }
 

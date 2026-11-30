@@ -91,7 +91,7 @@ public:
     // The pads' fast path (domain/PadTriggers) played this pad already: padPress / padRelease post nothing.
     void setDirectPads(bool on) noexcept { direct_ = on; }
     bool directPads() const noexcept { return direct_; }
-    // The engine's pads silent whatever the mode (its pad mode TRACK; padMode() keeps the surface's): where the surface
+    // The engine's pads silent whatever the mode (its pad mode MUTE; padMode() keeps the surface's): where the surface
     // uses a pad otherwise (PATTERN + pad, a screen that takes the pads) the fast path's note must not sound.
     void setPadsSilent(bool silent) noexcept;
     bool padsSilent() const noexcept { return silent_; }
@@ -155,9 +155,13 @@ public:
     bool sceneHasContent(int scene) const noexcept;
     int patternLength(int scene, int pattern) const noexcept;
     int stepTrig(int scene, int pattern, int track, int step) const noexcept; // 0 off, 1 full, 2 half, 3 param
-    bool hasLocks(int scene, int pattern, int track, int step) const noexcept;
+    std::uint64_t lockedSteps(int scene, int pattern, int track) const noexcept; // bit s = step s holds locks
     int sceneColour(int scene) const noexcept; // the scene colour 0–15
     bool scaleRoot(int scene, int track, int pad) const noexcept; // SCALE pads: pad plays a root note of the track's scale
+    // The pad a trigger of `track` on `step` sounds on in pad mode `mode` (the lamps' sequencer flash): PLAY / TRACK /
+    // MUTE the track's own pad; SCALE the pad of the step's note (its PITCH / NOTE lock, else the root); SLICE the pad
+    // of its SLICE lock. −1: no trigger there, or no pad plays it.
+    int stepPad(int scene, int pattern, int track, int step, PadMode mode) const noexcept;
 
 private:
     void transportCmd(int kind, double value) noexcept;

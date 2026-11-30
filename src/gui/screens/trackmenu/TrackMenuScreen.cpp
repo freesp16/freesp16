@@ -55,7 +55,8 @@ using Thumb = ModuleCardModel::Thumb;
 constexpr int kCards = base::kKnobs; // the six module slots (one per knob column)
 
 constexpr float kActionX[] = {584, 752, 920, 1088};
-constexpr RectF kSequence {48, 448, 1184, 88}, kMotion {48, 544, 1184, 48};
+// SEQUENCE and MOTION sit on the panel's bottom (16 below MOTION, 8 between them): y 472 and 568.
+constexpr RectF kSequence {48, ModuleCard::kSequenceY, 1184, 88}, kMotion {48, L::contentBottom - 64, 1184, 48};
 constexpr RectF kMuteMode {456, 170, 112, 28}; // the identity row's MUTE MODE button (≥ 44 lpx hit, kMuteModeHit)
 constexpr RectF kMuteModeHit {448, 160, 128, 48};
 constexpr RectF actionRect(int slot) noexcept
@@ -222,8 +223,8 @@ public:
         }
         bindFocused();
         const auto colour = theme::trackColour(padColour(h, t));
-        dl.fill({16, 152, 1248, 456}, p.surface1, tk::radiusM);
-        dl.stroke({16, 152, 1248, 456}, colour, tk::borderTrackFrame, tk::radiusM);
+        dl.fill({16, L::contentTop, 1248, L::contentH}, p.surface1, tk::radiusM);
+        dl.stroke({16, L::contentTop, 1248, L::contentH}, colour, tk::borderTrackFrame, tk::radiusM);
         draw::hline(dl, 32, 1248, 256, p.border);
         identity(dl, ctx, t, colour);
         const auto& c = chain();

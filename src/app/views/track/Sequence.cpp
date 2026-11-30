@@ -1,5 +1,5 @@
 // SEQUENCE (sequence/Commands.md): view "sequence" (the selected track's cells of the current pattern, the playing
-// step) and the commands seq.showBar, seq.triggerType, seq.shift, seq.confirmClear, seq.quantize over
+// step) and the commands seq.triggerType, seq.shift, seq.confirmClear, seq.quantize over
 // domain/StepEdits.
 #include "app/views/track/TrackShared.h"
 
@@ -124,12 +124,6 @@ void registerSequence(UiRouter& r, Shared& sh)
 {
     auto part = std::make_shared<SequencePart>(sh);
     r.addView("sequence", [part] { return static_cast<const void*>(part->fill()); });
-    r.addCommand("seq.showBar", [part](const gui::UiCommand& c) {
-        part->sh.shownBar = std::clamp(c.a, 0, 3);
-        if (part->sh.ctx.host != nullptr)
-            part->sh.ctx.host->state().shownBar = part->sh.shownBar;
-        return true;
-    });
     r.addCommand("seq.triggerType", [part](const gui::UiCommand& c) {
         static constexpr model::Trig kTypes[] = {model::Trig::Full, model::Trig::Half, model::Trig::Param};
         part->sh.entryType = kTypes[std::clamp(c.a, 0, 2)];

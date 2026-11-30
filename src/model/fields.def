@@ -53,12 +53,12 @@ APP_MODEL_END(SliceSettings)
 APP_MODEL_STRUCT(PadScale)
 APP_FIELD(PadScale, type,         1, "scale.type")
 APP_FIELD(PadScale, keyShift,     2, "scale.key")
-APP_FIELD(PadScale, windowOffset, 3, "scale.window")
+APP_FIELD(PadScale, windowOffset, 4, "scale.window") // tag 3: ±2 pages of 16 degrees until 0.2.0
 APP_MODEL_END(PadScale)
 
 APP_MODEL_STRUCT(MidiScale)
 APP_FIELD(MidiScale, type,     1, "midi.scale.type")
-APP_FIELD(MidiScale, position, 2, "midi.scale.area")
+APP_FIELD(MidiScale, position, 4, "midi.scale.area") // tag 2: ±2 pages of 16 degrees until 0.2.0
 APP_FIELD(MidiScale, rootNote, 3, "midi.scale.root")
 APP_MODEL_END(MidiScale)
 

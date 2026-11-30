@@ -1,13 +1,17 @@
 // ChannelStrip (07-ui-design/screens/mixer.md "ChannelStrip"; UI-270…274, UID-550…563): one track's strip on MIXER /
-// OUTPUT SETTING, 58 wide on a 62 pitch at x = 168 + 62·(n−1), y 152–608: OUT ASSIGN text (badge in the output
-// variant), SEND and PAN MiniRings (r 12, 3 lpx arc over 270° in the track colour), MUTE / SOLO toggles 52 × 44
-// (LED accent / warn), a two-bar meter centred in the strip over y 356–560 with the fader marker drawn across the
-// bars (hardware feedback: wider strips — the rail and the bus pair are compacted for them — meters aligned under
-// the toggles and chip), and the track chip 44 × 32 at
-// y 572. States: selected (one 1.6 lpx track-colour outline inside the strip), muted (rings, meter, chip
-// 40 %, ✕ glyph on the chip), soloed, dimmed by another strip's solo, empty (chip dim), MIDI (no send ring).
+// OUTPUT SETTING, 58 wide on a 62 pitch at x = 168 + 62·(n−1), y 152–632 (the content box). Compact so the meter gets
+// the height (requested: finer fader resolution): OUT ASSIGN text on a 16 lpx row at y 152 (a 20 lpx badge in the
+// output variant), SEND and PAN MiniBars on two 16 lpx rows at y 168 / 184 (caption letter + 4 lpx bar in the track
+// colour), compact MUTE / SOLO toggles 58 × 28 at y 204 / 236 (LED accent / warn; requested "very compact": below
+// size.hit-min, so kept full width and stacked — side by side they would be 29 wide), a two-bar meter centred in the
+// strip over y 272–608 with the fader marker drawn across the bars (hardware feedback: wider strips — the rail and the
+// bus pair are compacted for them — meters aligned under the toggles and chip), and the track chip 50 × 20 (Caption
+// number) at y 612 (the meter and chip follow the content bottom). States: selected (one 1.6 lpx track-colour outline
+// inside the strip), muted (bars, meter, chip 40 %, ✕ glyph on the chip), soloed, dimmed by another strip's solo, empty
+// (chip dim), MIDI (no send bar).
 #pragma once
 
+#include "gui/core/Layout.h"
 #include "gui/core/Widget.h"
 
 #include <cstdint>
@@ -40,23 +44,27 @@ class ChannelStrip
 public:
     static constexpr float kX0 = 168, kPitch = 62, kW = 58;
     static constexpr float kBarsW = 18; // two 8 lpx bars on a 10 lpx pitch, centred in the strip
-    static constexpr float kMeterTop = 356, kMeterBottom = 560;
+    // Rows top to bottom (every edge on the 4 lpx grid): OUT ASSIGN, SEND, PAN (16 each), MUTE, SOLO (28 each), the
+    // meter, the chip.
+    static constexpr float kOutY = 152, kSendY = 168, kPanY = 184, kRowH = 16;
+    static constexpr float kMuteY = 204, kSoloY = 236, kToggleH = 28;
+    static constexpr float kChipH = 20, kChipY = layout::contentBottom - kChipH;
+    static constexpr float kMeterTop = 272, kMeterBottom = kChipY - 4;
     // The strip meter's top: the fader's full travel, volume 127 = ×2 (+6.02 dB), so every 0–127 step has its own y.
     static constexpr float kMeterTopDb = 6.0206f;
     static constexpr RectF rect(int track1Based) noexcept
     {
-        return {kX0 + kPitch * static_cast<float>(track1Based - 1), 152, kW, 456};
+        return {kX0 + kPitch * static_cast<float>(track1Based - 1), layout::contentTop, kW, layout::contentH};
     }
-    static constexpr RectF muteRect(int t) noexcept { return {rect(t).x, 252, kW, 44}; }
-    static constexpr RectF soloRect(int t) noexcept { return {rect(t).x, 300, kW, 44}; }
+    static constexpr RectF muteRect(int t) noexcept { return {rect(t).x, kMuteY, kW, kToggleH}; }
+    static constexpr RectF soloRect(int t) noexcept { return {rect(t).x, kSoloY, kW, kToggleH}; }
     static constexpr RectF meterRect(int t) noexcept { return {rect(t).x, kMeterTop, kW, kMeterBottom - kMeterTop}; }
 
     static void draw(DrawList&, const UiContext&, const ChannelStripModel&);
-    // Read-only position ring (MiniRing): 24 lpx surface-3 disc, 3 lpx arc from 135° over 270° (bipolar: from 12
-    // o'clock), a caption letter in the centre.
-    static void miniRing(DrawList&, const UiContext&, float cx, float cy, float value01, bool bipolar,
-                         std::uint32_t colour, std::string_view letter, bool dim);
-    // A circular arc stroke from angle a0 to a1 (radians, SVG orientation: 0 = +x, clockwise), as overlapping dots.
-    static void arc(DrawList&, float cx, float cy, float r, float a0, float a1, float width, std::uint32_t argb);
+    // Read-only value bar (MiniBar) on a kRowH row of the strip at x centred on cy: the caption letter at x + 8, a
+    // 4 lpx surface-3 bar from x + 16 to the strip's right − 4 filled in the track colour from the left (bipolar:
+    // from a centre tick, with a 2 lpx thumb at the value so a centred pan still shows).
+    static void miniBar(DrawList&, const UiContext&, float x, float cy, float value01, bool bipolar,
+                        std::uint32_t colour, std::string_view letter, bool dim);
 };
 } // namespace gui

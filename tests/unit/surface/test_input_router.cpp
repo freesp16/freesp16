@@ -40,6 +40,9 @@ struct FakeShell final : surface::ShellPort
     void forward(const hal::ControlEvent& e, double) override { forwarded.push_back(e); }
     int selectedTrack() const override { return selected; }
     void selectTrack(int t) override { selected = t; }
+    int bar = 0;
+    int shownBar() const override { return bar; }
+    void showBar(int b) override { bar = b; }
     void trackHit(int t, double) override { hits.push_back(t); }
     bool showing(Destination d) const override { return showingAny && showingNow == d; }
     void open(Destination d) override
@@ -173,14 +176,14 @@ TEST_CASE("PLAY mode: a pad plays and selects its track; releases always reach t
     CHECK(r.engine->router().padState().selected == 4);
 }
 
-TEST_CASE("TRACK mode selects without sound; MUTE mode toggles mutes; the lit key turns its mode off (UI-104)")
+TEST_CASE("TRACK mode selects and plays; MUTE mode toggles mutes; the lit key turns its mode off (UI-104)")
 {
     Rig r;
     r.tap(Control::PadModeTrack);
     CHECK(r.router.pads().mode() == PadMode::Track);
     r.press(Control::Pad3);
     CHECK(r.shell.selected == 2);
-    CHECK(r.playedTracks().empty());
+    CHECK(r.playedTracks() == std::vector<int> {2}); // a fill across the tracks with the strip's REPEAT
     r.release(Control::Pad3);
     r.tap(Control::PadModeMute);
     CHECK(r.router.pads().mode() == PadMode::Mute);
@@ -386,6 +389,26 @@ TEST_CASE("step entry: a short press toggles a trigger; hold + turn writes a loc
     r.tap(Control::Step16); // beyond the shown bar's length: nothing
     r.tap(Control::Bar2);   // the pattern has one bar: the shown bar stays 1
     CHECK(r.router.steps().shownBar() == 1);
+}
+
+TEST_CASE("step keys: PATTERN mode wins over a screen that takes them; the BAR keys set the shell's bar")
+{
+    Rig r;
+    r.shell.capture = surface::kCaptureSteps | surface::kCaptureBars; // SEQUENCE
+    r.perf.toggleStep(0, 4, 0, 0);
+    r.tap(Control::Pattern);
+    r.tap(Control::Step5);
+    CHECK(r.perf.pendingPattern() == 4);
+    CHECK_FALSE(r.shell.forwardedControl(Control::Step5));
+    r.tap(Control::Pattern);
+    r.tap(Control::Step6); // mode off: the screen's again
+    CHECK(r.shell.forwardedControl(Control::Step6));
+    r.shell.capture = 0;
+    r.perf.setPatternLength(0, 0, 32);
+    r.tap(Control::Bar2);
+    CHECK(r.shell.bar == 1);
+    r.tap(Control::Step3); // bar 2, step 3
+    CHECK(r.perf.stepTrig(0, 0, 0, 18) == 1);
 }
 
 TEST_CASE("encoders: the panel's fast turns accelerate, capped by the column; other sources never")

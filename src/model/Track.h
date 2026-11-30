@@ -61,14 +61,14 @@ struct SliceSettings // SliceData
 
 struct PadScale // ScaleSetting (sample tracks)
 {
-    int type = 0, keyShift = 0, windowOffset = 0;
+    int type = 0, keyShift = 0, windowOffset = 0; // windowOffset: AREA, the degree of pad 1 (model/Scales.h)
     Unknown unknown {};
     friend bool operator== (const PadScale&, const PadScale&) = default;
 };
 
 struct MidiScale // ScaleSettingMidi (MIDI / AS-1 tracks)
 {
-    int type = 0, position = 0, rootNote = 60;
+    int type = 0, position = 0, rootNote = 60; // position: AREA, the degree of pad 1 (stock scalePosition − 60)
     Unknown unknown {};
     friend bool operator== (const MidiScale&, const MidiScale&) = default;
 };

@@ -42,8 +42,9 @@ namespace
 namespace L = layout;
 using Kind = hal::ControlEvent::Kind;
 
-constexpr RectF kTriggerType {16, 512, 472, 88}, kBar {504, 512, 488, 88}, kClear {1008, 512, 120, 88},
-    kQuantize {1144, 512, 120, 88};
+constexpr float kRowY = L::contentBottom - 96; // the button row: 88 tall, 8 above the content bottom (y 536)
+constexpr RectF kTriggerType {16, kRowY, 472, 88}, kBar {504, kRowY, 488, 88}, kClear {1008, kRowY, 120, 88},
+    kQuantize {1144, kRowY, 120, 88};
 constexpr std::string_view kTypes[] = {"FULL", "HALF", "PARAM"};
 constexpr std::string_view kBars[] = {"BAR1", "BAR2", "BAR3", "BAR4"};
 constexpr std::string_view kColumnIds[3] = {"seq.offset", "seq.retriggerCount", "seq.retriggerSpeed"};
@@ -76,11 +77,7 @@ int segmentAt(RectF r, int count, float x, float y) noexcept
 class SequenceBody final : public Widget, public StripOwner
 {
 public:
-    explicit SequenceBody(const BodyArgs& a) noexcept : host_(a.host)
-    {
-        if (host_ != nullptr)
-            host_->command({"seq.showBar", 0, 0, 0}); // the body opens on BAR1 (the step keys follow)
-    }
+    explicit SequenceBody(const BodyArgs& a) noexcept : host_(a.host) {}
 
     RectF bounds() const noexcept override { return {16, L::contentTop, 1248, L::contentH}; }
 
@@ -94,9 +91,9 @@ public:
         SegmentedModel type {kTypes, triggerType(), 0, "TRIGGER TYPE", 0, focus_ == 0};
         Segmented::draw(dl, ctx, kTriggerType, type);
         const int bars = barCount();
-        SegmentedModel bar {kBars, bar_ - 1, static_cast<std::uint32_t>(0xF & ~((1u << bars) - 1)), "BAR", 0,
-                            focus_ == 1};
-        Segmented::draw(dl, ctx, kBar, bar);
+        SegmentedModel shown {kBars, bar() - 1, static_cast<std::uint32_t>(0xF & ~((1u << bars) - 1)), "BAR", 0,
+                              focus_ == 1};
+        Segmented::draw(dl, ctx, kBar, shown);
         Button::draw(dl, ctx, kClear, {"CLEAR", ButtonStyle::Plain, false, pressed_ == 2, focus_ == 2, "TRIGGERS"});
         Button::draw(dl, ctx, kQuantize, {"QUANTIZE", ButtonStyle::Plain, false, pressed_ == 3, focus_ == 3});
     }
@@ -175,7 +172,7 @@ public:
         if (column == kColShift) // SHIFT (SEQ-036)
         {
             const bool all = std::lround(trackParam(*host_, "seq.shiftArea", track + 1, 1)) != 0;
-            host_->command({"seq.shift", track, all ? -1 : bar_ - 1, detents});
+            host_->command({"seq.shift", track, all ? -1 : bar() - 1, detents});
             return true;
         }
         if (column >= kTargetColumns || targets_ == 0)
@@ -207,7 +204,9 @@ private:
     {
         return std::clamp((view().length + kStepsPerBar - 1) / kStepsPerBar, 1, kBarsMax);
     }
-    int firstStep() const noexcept { return (bar_ - 1) * kStepsPerBar; }
+    // The bar shown: the UI state's, which the BAR keys set too (inside the pattern length).
+    int bar() const noexcept { return std::clamp(host_->state().shownBar + 1, 1, barCount()); }
+    int firstStep() const noexcept { return (bar() - 1) * kStepsPerBar; }
     // TRIGGER TYPE: v1's project parameter seq.triggerType, read through the ParamSource when it knows the key (no
     // catalogue row yet), else kept by the body; the domain hears every change (`seq.triggerType`).
     int triggerType() const
@@ -236,9 +235,7 @@ private:
         const int t = st.selectedTrack;
         m.track = t;
         m.length = v.length;
-        if (bar_ > barCount())
-            bar_ = barCount();
-        m.bar = bar_;
+        m.bar = bar();
         m.colour = theme::trackColour(padColour(h, t));
         m.muted = st.tracks[static_cast<std::size_t>((t - 1) & (base::kTracks - 1))].muted;
         for (int n = 0; n < kStepsPerBar; ++n)
@@ -249,7 +246,7 @@ private:
         m.heldStep = st.stepHeld;
         m.playStep = 0;
         m.playFraction = 0;
-        if (st.playing && v.playStep > 0 && (v.playStep - 1) / kStepsPerBar == bar_ - 1)
+        if (st.playing && v.playStep > 0 && (v.playStep - 1) / kStepsPerBar == bar() - 1)
         {
             m.playStep = (v.playStep - 1) % kStepsPerBar + 1;
             m.playFraction = v.playFraction;
@@ -299,10 +296,7 @@ private:
     void selectBar(int b)
     {
         if (b >= 1 && b <= barCount())
-        {
-            bar_ = b; // bars past the length stay disabled (UID-754)
-            host_->command({"seq.showBar", b - 1, 0, 0});
-        }
+            host_->state().shownBar = b - 1; // bars past the length stay disabled (UID-754)
     }
 
     // --- bottom row ---
@@ -314,7 +308,7 @@ private:
             setTriggerType(segment >= 0 ? segment : (triggerType() + 1) % 3);
             break;
         case 1:
-            selectBar(segment >= 0 ? segment + 1 : bar_ % barCount() + 1);
+            selectBar(segment >= 0 ? segment + 1 : bar() % barCount() + 1);
             break;
         case 2:
             askClear();
@@ -351,7 +345,7 @@ private:
             return;
         }
         // The domain asks "Clear N triggers on track T, bar B?" (CANCEL / CLEAR) and clears on CLEAR.
-        host_->command({"seq.confirmClear", host_->state().selectedTrack - 1, bar_ - 1, mask});
+        host_->command({"seq.confirmClear", host_->state().selectedTrack - 1, bar() - 1, mask});
     }
 
     void quantize()
@@ -364,7 +358,7 @@ private:
             const auto& c = v.cells[static_cast<std::size_t>(firstStep() + n)];
             moved += (mask >> n & 1u) != 0 && c.kind != StepKind::Empty && c.offset24 != 0 ? 1 : 0;
         }
-        host_->command({"seq.quantize", host_->state().selectedTrack - 1, bar_ - 1, mask});
+        host_->command({"seq.quantize", host_->state().selectedTrack - 1, bar() - 1, mask});
         char text[48];
         std::snprintf(text, sizeof text, "Quantized %d trigger%s", moved, moved == 1 ? "" : "s");
         host_->showToast(text);
@@ -432,7 +426,6 @@ private:
 
     ScreenHost* host_;
     mutable StepGridModel model_ {};
-    mutable int bar_ = 1;
     std::uint64_t targets_ = 0; // bit s = pattern step s (0-based) is a target
     int triggerType_ = 0;       // FULL (SEQ-011: the type step entry writes), without a seq.triggerType value
     int focus_ = 0;             // TRIGGER TYPE has the focus on entry (mockup)

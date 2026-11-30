@@ -46,6 +46,8 @@ public:
     void forward(const hal::ControlEvent& e, double nowMs) override { shell_.dispatch(e, nowMs); }
     int selectedTrack() const override { return (shell_.state().selectedTrack - 1) & (base::kTracks - 1); }
     void selectTrack(int track0) override { shell_.selectTrack((track0 & (base::kTracks - 1)) + 1); }
+    int shownBar() const override { return shell_.state().shownBar; }
+    void showBar(int bar0) override { shell_.state().shownBar = bar0; }
     void trackHit(int track0, double nowMs) override
     {
         shell_.state().tracks[static_cast<std::size_t>(track0 & (base::kTracks - 1))].lastHitMs = nowMs;
@@ -245,6 +247,7 @@ void SurfaceHost::readSettings()
     o.preCountBars = get("transport.preCount");
     o.stripApplyTo = std::clamp(get("ribbon.applyTo"), 0, 2);
     o.brightness = static_cast<surface::LampBrightness>(std::clamp(get("lamps.brightness"), 0, 3));
+    o.mutedPadLevel = surface::mutedPadLevel(get("lamps.mutedBrightness")); // MUTE LED BRIGHTNESS
     router_.setOptions(o);
     if (engine_ != nullptr)
         engine_->triggers().setFeel(o.feel); // the fast path's pad curve
@@ -305,6 +308,8 @@ void SurfaceHost::paintLamps(double nowMs, const engine::UiFeed* feed)
         lf.playing = true;
         lf.playStep = static_cast<int>((step % length + length) % length);
         lf.beatPhase = feed->heardPpq - std::floor(feed->heardPpq);
+        const double intoStep = feed->heardPpq * 4.0 - std::floor(feed->heardPpq * 4.0); // 0…1
+        lf.stepSinceMs = nowMs - intoStep * 15000.0 / std::max(1.0, static_cast<double>(feed->bpm));
     }
     if (feed != nullptr)
         lf.afsOver = feed->afsOver >= engine::afs::kOverThreshold;
