@@ -5,19 +5,19 @@
 #include "app/Document.h"
 #include "app/EngineHost.h"
 #include "app/ExtAudioHost.h"
-#include "app/PowerHost.h"
-#include "audio/bridge/MasterRateConverter.h"
 #include "app/GuiHost.h"
+#include "app/Loop.h"
 #include "app/MidiHost.h"
 #include "app/PluginHost.h"
+#include "app/PowerHost.h"
 #include "app/SampleHost.h"
 #include "app/SampleVolumes.h"
+#include "app/Settings.h"
 #include "app/StandbyHandoff.h"
 #include "app/StripLive.h"
-#include "app/Loop.h"
-#include "app/Settings.h"
 #include "app/TestTone.h"
 #include "app/UtilitySync.h"
+#include "audio/bridge/MasterRateConverter.h"
 #include "base/Log.h"
 #include "base/os/Cpu.h"
 #include "base/os/Os.h"
@@ -29,8 +29,8 @@
 
 #include <charconv>
 #include <cmath>
-#include <filesystem>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 namespace app
@@ -51,7 +51,7 @@ double getNumber(const hal::PlatformSettings& s, const std::string& key, double 
     double v = fallback;
     const auto* b = it->second.data();
     const auto r = std::from_chars(b, b + it->second.size(), v);
-    return r.ec == std::errc {} ? v : fallback;
+    return r.ec == std::errc{} ? v : fallback;
 }
 
 base::LogLevel levelFrom(const std::string& name)
@@ -174,14 +174,14 @@ int run(hal::PlatformSettings settings)
         const auto nl = text.find('\n');
         const auto line = text.substr(0, nl);
         APP_LOG_INFO("tuning", "%.*s", static_cast<int>(line.size()), line.data());
-        text = nl == std::string_view::npos ? std::string_view {} : text.substr(nl + 1);
+        text = nl == std::string_view::npos ? std::string_view{} : text.substr(nl + 1);
     }
     APP_LOG_DEBUG("tuning", "thread map: %s", map.describe().c_str());
 
     // The UTILITY settings (machine preferences; the project-stored ones through the bus), shared by the GUI and the
     // subsystems that follow them (read before the audio opens: AFS RETURN asks for inputs).
     const auto settingsFile = paths.data.empty() || get(settings, "document", "1") == "0"
-                                  ? std::filesystem::path {}
+                                  ? std::filesystem::path{}
                                   : std::filesystem::path(paths.data) / "System" / "settings.txt"; // document=0: none
     SettingsValues utility(settingsFile);
 
@@ -207,8 +207,7 @@ int run(hal::PlatformSettings settings)
     // document, which exists only further down.
     std::unique_ptr<Document> document;
     SampleHost samples(map, std::filesystem::path(paths.data), // $Lib = the data root (Samples/, Recordings/, …)
-                       [&document]
-                       { return document ? document->bundle() : std::filesystem::path {}; });
+                       [&document] { return document ? document->bundle() : std::filesystem::path{}; });
     // The CLAP libraries (app/PluginHost) outlive the engine: its queues may still hold plug-ins to release.
     plugin::clap::DsoRegistry clapLibraries;
     std::unique_ptr<EngineHost> engine;
@@ -282,13 +281,13 @@ int run(hal::PlatformSettings settings)
 
     if (audio)
     {
-        hal::AudioCallback& callback = toneHz > 0   ? static_cast<hal::AudioCallback&>(tone)
+        hal::AudioCallback& callback = toneHz > 0  ? static_cast<hal::AudioCallback&>(tone)
                                        : converter ? static_cast<hal::AudioCallback&>(*converter)
                                                    : *engine;
         if (auto started = audio->start(callback))
         {
-            APP_LOG_INFO("audio", "%s: %.0f Hz, %d frames x %d, in %d out %d", audio->info().name.c_str(),
-                         format.rate, format.periodFrames, format.periods, format.inputChannels, format.outputChannels);
+            APP_LOG_INFO("audio", "%s: %.0f Hz, %d frames x %d, in %d out %d", audio->info().name.c_str(), format.rate,
+                         format.periodFrames, format.periods, format.inputChannels, format.outputChannels);
             // The frames from a rendered frame to the speaker: the playhead and a pad hit's recorded step use it.
             engine->setOutputLatency(static_cast<int>(audio->stats().outputLatencyFrames));
         }
@@ -341,20 +340,27 @@ int run(hal::PlatformSettings settings)
     {
         PluginHost::Options o;
         o.scan.probeExe = base::os::executablePath(); // Main.cpp answers the probe flag
-        // <data>/Plugins first (PR #16's folder; on the unit the data folder is on the stick), then the CLAP paths.
-        if (! paths.data.empty())
+        // <shared>/Plugins first (named after no app: on the unit the stick's root under the boot menu, else
+        // /root/data; the desktop's data folder), then the CLAP paths. User presets: <shared>/Presets/Plugins (the
+        // same standard, created when the first one is saved).
+        if (const auto& root = paths.shared.empty() ? paths.data : paths.shared; ! root.empty())
         {
-            const auto folder = std::filesystem::path(paths.data) / "Plugins";
+            const auto folder = std::filesystem::path(root) / "Plugins";
             std::error_code ec;
             std::filesystem::create_directories(folder, ec);
             o.installFolder = folder.string();
             o.searchPaths.insert(o.searchPaths.begin(), o.installFolder);
+            o.presetsFolder = (std::filesystem::path(root) / "Presets" / "Plugins").string();
         }
         if (! settingsFile.empty())
             o.scan.cacheFile = (settingsFile.parent_path() / "plugin-scan.cache").string();
         plugins = std::make_unique<PluginHost>(
             clapLibraries, engine->bridge(), engine->engine().sampleRate(), bus,
-            [&document] { return document ? document->bundle() : std::filesystem::path {}; }, std::move(o));
+            [&document] { return document ? document->bundle() : std::filesystem::path{}; }, std::move(o));
+        if (document) // a user SAVE writes the live plug-in states first (not up to the autosave interval later)
+            document->setBeforeSave(
+                [&plugins](const std::filesystem::path& bundle) // a state not written fails the SAVE, saying why
+                { return plugins ? plugins->saveFor(bundle) : base::Result<void>{}; });
     }
 
     // The GUI (gui=0: none, the loop's plain frame).
@@ -394,6 +400,9 @@ int run(hal::PlatformSettings settings)
         context.strip = &strip;
         context.power = &power;
         context.plugins = plugins.get();
+        // The effects' user presets beside the plug-ins' (domain/FxPresets; created when the first one is saved).
+        if (const auto& root = paths.shared.empty() ? paths.data : paths.shared; ! root.empty())
+            context.fxPresetsFolder = (std::filesystem::path(root) / "Presets" / "FX").string();
         context.analogLoop = audio ? audio->analogLoop() : nullptr;
         gui = std::make_unique<GuiHost>(bus, engine.get(), atlasDirectory(settings), settingsFile, context);
         const auto now = [] { return static_cast<double>(base::os::monotonicNs()) / 1e6; };
@@ -401,6 +410,17 @@ int run(hal::PlatformSettings settings)
             extAudio->setNotice([&gui](const std::string& text) { gui->shell().showToast(text); });
         loop.setTouchHook([&gui, now](const hal::TouchEvent& t) { gui->touch(t, now()); });
         loop.setDrawHook([&gui, now](hal::RenderSurface& s) { return gui->frame(s, now()); });
+        gui->shell().setDspLoadSource(
+            [&audio]
+            {
+                gui::Shell::DspLoad d;
+                if (audio)
+                {
+                    d.load = audio->takeLoad();
+                    d.xruns = audio->stats().xruns;
+                }
+                return d;
+            });
     }
 
     // Every control event from the loop (panel, keyboard map, the board's strip). The unit's POWER key (a platform with
@@ -425,62 +445,76 @@ int run(hal::PlatformSettings settings)
             APP_LOG_WARN("input", "touch strip: %s", r.error().message.c_str());
 
     DevConsole console;
-    console.add("quit", "quit the program", [&](std::string_view) {
-        loop.quit();
-        return std::string("bye\n");
-    });
-    console.add("audio", "the audio device and its counters", [&](std::string_view) {
-        if (! audio)
-            return std::string("no audio device\n");
-        const auto s = audio->stats();
-        char text[256];
-        std::snprintf(text, sizeof text, "%s: %.0f Hz, %d x %d, periods %llu, xruns %llu, load %.1f %%%s\n",
-                      audio->info().id.c_str(), audio->format().rate, audio->format().periodFrames,
-                      audio->format().periods, static_cast<unsigned long long>(s.periods),
-                      static_cast<unsigned long long>(s.xruns), static_cast<double>(s.load) * 100.0, audio->lost() ? " (lost)" : "");
-        return std::string(text);
-    });
-    console.add("devices", "list the audio devices", [&](std::string_view) {
-        std::string out;
-        for (const auto& d : platform.audio().list())
-            out += d.id + "  " + d.name + "\n";
-        return out;
-    });
-    console.add("midi", "the MIDI ports", [&](std::string_view) {
-        return midi ? midi->describe() : describeMidi(platform);
-    });
-    console.add("doc", "the open project", [&](std::string_view) {
-        return document ? document->describe() : std::string("no document\n");
-    });
-    console.add("save", "save the project", [&](std::string_view) {
-        if (! document)
-            return std::string("no document\n");
-        const auto r = document->save();
-        return r ? "saved " + document->bundle().string() + "\n" : r.error().message + "\n";
-    });
-    console.add("engine", "the engine's sync counters", [&](std::string_view) {
-        const auto st = engine->sync().stats();
-        const auto f = engine->feed();
-        char text[256];
-        std::snprintf(text, sizeof text,
-                      "blocks %llu, %s, %.2f bpm, scene %d pattern %d; sent params %llu scenes %llu patterns %llu "
-                      "failed %llu\n",
-                      static_cast<unsigned long long>(f.blocks), f.playing ? "playing" : "stopped",
-                      static_cast<double>(f.bpm), f.scene + 1, f.pattern + 1,
-                      static_cast<unsigned long long>(st.params), static_cast<unsigned long long>(st.scenes),
-                      static_cast<unsigned long long>(st.patterns), static_cast<unsigned long long>(st.failed));
-        return std::string(text);
-    });
-    console.add("shot", "shot <file.ppm>: write the last GUI frame", [&](std::string_view file) {
-        if (! gui)
-            return std::string("no GUI\n");
-        return gui->writeScreenshot(std::string(file)) ? std::string("ok\n") : std::string("failed\n");
-    });
+    console.add("quit", "quit the program",
+                [&](std::string_view)
+                {
+                    loop.quit();
+                    return std::string("bye\n");
+                });
+    console.add("audio", "the audio device and its counters",
+                [&](std::string_view)
+                {
+                    if (! audio)
+                        return std::string("no audio device\n");
+                    const auto s = audio->stats();
+                    char text[256];
+                    std::snprintf(text, sizeof text, "%s: %.0f Hz, %d x %d, periods %llu, xruns %llu, load %.1f %%%s\n",
+                                  audio->info().id.c_str(), audio->format().rate, audio->format().periodFrames,
+                                  audio->format().periods, static_cast<unsigned long long>(s.periods),
+                                  static_cast<unsigned long long>(s.xruns), static_cast<double>(s.load) * 100.0,
+                                  audio->lost() ? " (lost)" : "");
+                    return std::string(text);
+                });
+    console.add("devices", "list the audio devices",
+                [&](std::string_view)
+                {
+                    std::string out;
+                    for (const auto& d : platform.audio().list())
+                        out += d.id + "  " + d.name + "\n";
+                    return out;
+                });
+    console.add("midi", "the MIDI ports",
+                [&](std::string_view) { return midi ? midi->describe() : describeMidi(platform); });
+    console.add("doc", "the open project",
+                [&](std::string_view) { return document ? document->describe() : std::string("no document\n"); });
+    console.add("save", "save the project",
+                [&](std::string_view)
+                {
+                    if (! document)
+                        return std::string("no document\n");
+                    const auto r = document->save();
+                    return r ? "saved " + document->bundle().string() + "\n" : r.error().message + "\n";
+                });
+    console.add("engine", "the engine's sync counters",
+                [&](std::string_view)
+                {
+                    const auto st = engine->sync().stats();
+                    const auto f = engine->feed();
+                    char text[256];
+                    std::snprintf(
+                        text, sizeof text,
+                        "blocks %llu, %s, %.2f bpm, scene %d pattern %d; sent params %llu scenes %llu patterns %llu "
+                        "failed %llu\n",
+                        static_cast<unsigned long long>(f.blocks), f.playing ? "playing" : "stopped",
+                        static_cast<double>(f.bpm), f.scene + 1, f.pattern + 1,
+                        static_cast<unsigned long long>(st.params), static_cast<unsigned long long>(st.scenes),
+                        static_cast<unsigned long long>(st.patterns), static_cast<unsigned long long>(st.failed));
+                    return std::string(text);
+                });
+    console.add("shot", "shot <file.ppm>: write the last GUI frame",
+                [&](std::string_view file)
+                {
+                    if (! gui)
+                        return std::string("no GUI\n");
+                    return gui->writeScreenshot(std::string(file)) ? std::string("ok\n") : std::string("failed\n");
+                });
     console.add("threads", "the thread map in use", [&](std::string_view) { return map.describe() + "\n"; });
-    console.add("log", "log <debug|info|warn|error>: set the log level", [&](std::string_view level) {
-        log.setLevel(levelFrom(std::string(level)));
-        return std::string("ok\n");
-    });
+    console.add("log", "log <debug|info|warn|error>: set the log level",
+                [&](std::string_view level)
+                {
+                    log.setLevel(levelFrom(std::string(level)));
+                    return std::string("ok\n");
+                });
     const bool consoleOn = get(settings, "console") == "1";
     if (consoleOn)
         if (auto r = console.start(map); ! r)
@@ -490,7 +524,7 @@ int run(hal::PlatformSettings settings)
     const auto saveForStandby = [&]() -> base::Result<void>
     {
         if (plugins)
-            plugins->save();
+            plugins->save(true);
         if (document)
             if (auto r = document->prepareStandby(); ! r)
                 return r;
@@ -527,11 +561,13 @@ int run(hal::PlatformSettings settings)
                 }
             }
             // Controller ports first: their taps follow into this frame's MIDI settings.
-            controllers.frame([&gui, &strip, nowMs](const hal::ControlEvent& e) {
-                strip.observe(e);
-                if (gui)
-                    gui->control(e, nowMs);
-            });
+            controllers.frame(
+                [&gui, &strip, nowMs](const hal::ControlEvent& e)
+                {
+                    strip.observe(e);
+                    if (gui)
+                        gui->control(e, nowMs);
+                });
             if (keys != nullptr && keys->revision() != keysSaved)
             {
                 keysSaved = keys->revision();
@@ -572,9 +608,12 @@ int run(hal::PlatformSettings settings)
     console.stop();
     crashContext = "shut-down";
     if (plugins)
-        plugins->save(); // the changed plug-in states, recorded in the project before it is autosaved
+        plugins->save(true); // the changed plug-in states (knob turns still queued too), recorded before the autosave
     if (document)
+    {
         document->shutdown(); // unsaved changes are autosaved (after a standby's checked writes: nothing is left)
+        document->setBeforeSave({}); // the plug-in host goes before the document
+    }
 
     if (auto* s = platform.strip())
         s->stop();
@@ -589,7 +628,7 @@ int run(hal::PlatformSettings settings)
         APP_LOG_INFO("audio", "stopped after %llu periods, %llu xruns", static_cast<unsigned long long>(s.periods),
                      static_cast<unsigned long long>(s.xruns));
     }
-    audio.reset(); // the device is closed before the engine it called goes
+    audio.reset();    // the device is closed before the engine it called goes
     extAudio.reset(); // the master is stopped: the bridges can go, then the secondaries close
     plugins.reset();  // nothing renders them now
     converter.reset();

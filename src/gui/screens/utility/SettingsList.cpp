@@ -180,7 +180,7 @@ constexpr RowSpec kDisplayRows[] = {
     {kValue, "THEME", "ui.theme"},
     {kValue, "UI SCALE", "ui.scale"},
     {kValue, "AMP ENV AUTO ZOOM", "ui.envAutoZoom"},
-    {kValue, "CPU USAGE", "ui.showCpu"},
+    {kValue, "DSP USAGE", "ui.showDsp"},
     {kAction, "TOUCH PANEL CALIBRATION", {}, "utility.touchCalibration", "needs:touchCalibration"},
 };
 constexpr SectionSpec kDisplay[] = {{{}, kDisplayRows}};

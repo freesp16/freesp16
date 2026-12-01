@@ -88,6 +88,10 @@ TEST_CASE("imx6 codec: PHONES / LINE IN are S24_LE low-aligned round trips")
     inter[2] = static_cast<std::int32_t>(0x7f000000 | (inter[2] & 0xffffff)); // garbage in the padding byte
     unpackS24(inter, 3, lo, ro);
     CHECK(std::abs(lo[1] + 0.25f) < 1e-6f);
+    packS24(l, r, 3, 0.5f, inter); // the FILTER SEND's pad, then the return's makeup: the loop stays at unity
+    unpackS24(inter, 3, lo, ro, 2.0f);
+    CHECK(std::abs(lo[0] - 0.5f) < 1e-6f);
+    CHECK(std::abs(ro[0] + 1.0f) < 1e-6f);
 }
 
 TEST_CASE("imx6 analog loop: the HP CUTOFF DAC law stays in the calibrated span")
@@ -103,8 +107,6 @@ TEST_CASE("imx6 analog loop: the HP CUTOFF DAC law stays in the calibrated span"
         CHECK(hpCutoffDacCode(v) >= last);
         last = hpCutoffDacCode(v);
     }
-    CHECK(filterSelectLevel(true) == 0);
-    CHECK(filterSelectLevel(false) == 1);
     CHECK(dacWriteOk(0));
     CHECK(dacWriteOk(2));
     CHECK_FALSE(dacWriteOk(-1));

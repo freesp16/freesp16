@@ -33,7 +33,7 @@ namespace hal
 class AnalogLoop;
 class KeyBindings;
 class Platform;
-}
+} // namespace hal
 
 namespace gui
 {
@@ -63,13 +63,14 @@ struct AppContext
     Document* document = nullptr;
     SettingsValues* settings = nullptr;
     hal::Platform* platform = nullptr;
-    MidiHost* midi = nullptr;          // the MIDI ports (null: midi=0, tests)
-    ExtAudioHost* extAudio = nullptr;  // the external audio interface (null: no master device, tests)
+    MidiHost* midi = nullptr;              // the MIDI ports (null: midi=0, tests)
+    ExtAudioHost* extAudio = nullptr;      // the external audio interface (null: no master device, tests)
     ControllerHost* controllers = nullptr; // the MIDI controllers (null: no MIDI, tests)
     hal::KeyBindings* keys = nullptr;      // KEYBOARD MAP (null: the platform has no keyboard)
     const StripLive* strip = nullptr;      // the touch strip's live contact (null: not observed)
     PowerHost* power = nullptr;            // SCREEN SAVER / AUTO STANDBY / LCD BRIGHTNESS (null: tests)
     PluginHost* plugins = nullptr;         // PLUGIN tracks' CLAP host (null: plugins=0, tests)
+    std::string fxPresetsFolder;           // the built-in effects' user presets (<shared>/Presets/FX; "" = none)
     hal::AnalogLoop* analogLoop = nullptr; // the unit's analog filter board (null: a computer, tests)
     gui::ScreenHost* host = nullptr;
     // Why the open project may not be replaced now (OPEN, CREATE NEW): a live take not saved or unloaded, a take still
@@ -92,7 +93,7 @@ public:
     // Keys outside the catalogue an area serves, asked after the catalogue and before the UTILITY settings (GuiHost
     // chains values()). Two ways to register, both must outlive the router:
     //   addValues(prefix, source)  every key starting with `prefix` (e.g. "afs."), longest prefix first;
-    //   addValues(source)          the keys the layer's spec() knows (FX knobs and options, seq.triggerType, browse.*),
+    //   addValues(source)          the keys the layer's spec() knows (FX knobs and options, browse.*),
     //                              asked in registration order after the prefix layers.
     void addValues(std::string_view prefix, gui::ParamSource* source);
     void addValues(gui::ParamSource* layer) { values_.owned.push_back(layer); }
@@ -121,7 +122,7 @@ private:
         bool columnDisabled(std::string_view key, std::uint16_t scope) const override;
         gui::ParamSource* find(std::string_view key) const;
         std::vector<std::pair<std::string, gui::ParamSource*>> layers; // longest prefix first
-        std::vector<gui::ParamSource*> owned;                         // by spec(), in registration order
+        std::vector<gui::ParamSource*> owned;                          // by spec(), in registration order
         gui::ParamSource* fallback = nullptr;
     };
 

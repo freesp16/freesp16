@@ -22,10 +22,10 @@ std::string pcmSetting(const hal::PlatformSettings& s, const char* key, const ch
     return v == "none" || v == "0" ? std::string() : v;
 }
 
-float gainSetting(const hal::PlatformSettings& s, const char* key)
+float gainSetting(const hal::PlatformSettings& s, const char* key, float fallback = 0.5f, float most = 1.0f)
 {
     const auto v = shared::setting(s, key);
-    return v.empty() ? 0.5f : std::clamp(static_cast<float>(std::strtod(v.c_str(), nullptr)), 0.0f, 1.0f);
+    return v.empty() ? fallback : std::clamp(static_cast<float>(std::strtod(v.c_str(), nullptr)), 0.0f, most);
 }
 } // namespace
 
@@ -42,6 +42,10 @@ Imx6AudioSystem::Imx6AudioSystem(const base::threads::ThreadMap& map, const hal:
     codec_.loopPcm = djs ? "" : pcmSetting(settings, "filter_loop", boards::kLoopPcm);
     codec_.mainGain = gainSetting(settings, "main_gain");
     codec_.phonesGain = gainSetting(settings, "phones_gain");
+    codec_.sendGain = gainSetting(settings, "filter_send_gain");
+    // The return's makeup: unity loop by default; a trim for a board that loses or gains level of its own.
+    codec_.returnGain = gainSetting(settings, "filter_return_gain", codec_.sendGain > 0.0f ? 1.0f / codec_.sendGain : 1.0f,
+                                    8.0f);
     if (const auto m = shared::setting(settings, "audio_map"); ! m.empty())
         mapNote_ = io::parseTdmMap(m, codec_.map) ? "audio_map " + m : "audio_map " + m + " IGNORED (bad syntax)";
     if (! djs && shared::settingBool(settings, "filter_board", true))

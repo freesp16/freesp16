@@ -32,6 +32,10 @@ public:
         double rho = 0.0;        // CURVE ratio per sample (attack: of the residual; release: of the level)
     };
 
+    // VELOCITY 0–127 → the envelope's peak (stock 1.60's law, matching the emulator's level measurements): 0 =
+    // silence, then straight runs, each steeper than the last, from −50 dB at 1 to unity at 127. Never a boost.
+    static float velocityLevel(int index) noexcept;
+
     // Message thread / before the device starts: computes every table (≈ 400 libm calls).
     void prepare(double sampleRate) noexcept;
     // At most once per block, only when the tempo changed: the sync tables (≈ 260 exp). Returns true when recomputed.

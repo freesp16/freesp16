@@ -1,6 +1,6 @@
 // SEQUENCE (07-ui-design/screens/sequence.md; UI-245…249, UI-345, UID-750…761; v1 ui/screens/sequence). Template
 // grid, context bar trackContext, no rail: StepGrid + StepRuler of the selected track's shown bar, then TRIGGER TYPE
-// (seq.triggerType), BAR (follows the bar keys; bars past the pattern length disabled), CLEAR TRIGGERS and QUANTIZE;
+// (the step keys' entry type, UiState::stepEntry), BAR (follows the bar keys; bars past the pattern length disabled), CLEAR TRIGGERS and QUANTIZE;
 // knob strip OFF SET · RETRIGGER CNT · RETRIGGER SPD | SHIFT · SHIFT AREA · TRANSPOSE (separator after column 3).
 //   - Step keys toggle target steps (UI-246; cleared on leaving: the targets live in the body). Holding a step key and
 //     turning a lockable column still locks (UID-759, the shell's hold + turn); a release after such a turn does not
@@ -14,7 +14,7 @@
 //   - CLEAR TRIGGERS asks first (the domain's destructive message, command `seq.confirmClear`); QUANTIZE zeroes the
 //     targets' offsets (all steps of the bar when none) without asking, with a toast (UID-758).
 // The pattern's cells and the playing step come from the "sequence" view (SequenceView.h); commands in Commands.md.
-// seq.shift and seq.triggerType have no catalogue row (v1 kept them as parameters): screen-local columns / state.
+// seq.shift has no catalogue row (v1 kept it as a parameter): a screen-local column.
 #include "gui/screens/sequence/SequenceView.h"
 
 #include "gui/core/Layout.h"
@@ -207,21 +207,9 @@ private:
     // The bar shown: the UI state's, which the BAR keys set too (inside the pattern length).
     int bar() const noexcept { return std::clamp(host_->state().shownBar + 1, 1, barCount()); }
     int firstStep() const noexcept { return (bar() - 1) * kStepsPerBar; }
-    // TRIGGER TYPE: v1's project parameter seq.triggerType, read through the ParamSource when it knows the key (no
-    // catalogue row yet), else kept by the body; the domain hears every change (`seq.triggerType`).
-    int triggerType() const
-    {
-        if (host_ != nullptr && host_->values().spec("seq.triggerType") != nullptr)
-            return std::clamp(static_cast<int>(std::lround(host_->values().get("seq.triggerType", 0))), 0, 2);
-        return triggerType_;
-    }
-    void setTriggerType(int type)
-    {
-        triggerType_ = type;
-        if (host_->values().spec("seq.triggerType") != nullptr)
-            host_->values().set("seq.triggerType", 0, static_cast<float>(type));
-        host_->command({"seq.triggerType", type, 0, 0});
-    }
+    // TRIGGER TYPE: the UI state's, which the step keys enter on every screen.
+    int triggerType() const { return host_ != nullptr ? std::clamp(host_->state().stepEntry, 0, 2) : 0; }
+    void setTriggerType(int type) { host_->state().stepEntry = type; }
 
     // The grid model now.
     const StepGridModel& model(double nowMs) const
@@ -427,7 +415,6 @@ private:
     ScreenHost* host_;
     mutable StepGridModel model_ {};
     std::uint64_t targets_ = 0; // bit s = pattern step s (0-based) is a target
-    int triggerType_ = 0;       // FULL (SEQ-011: the type step entry writes), without a seq.triggerType value
     int focus_ = 0;             // TRIGGER TYPE has the focus on entry (mockup)
     int pressed_ = -1;
     int pressStep_ = 0;

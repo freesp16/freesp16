@@ -8,7 +8,7 @@
 # The platform implies the operating system (APP_OS) whose base/os implementation is compiled.
 cmake_minimum_required(VERSION 3.25)
 
-project(freesp16 VERSION 0.2.1 LANGUAGES C CXX)
+project(freesp16 VERSION 0.2.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -49,6 +49,9 @@ public:
     // The document is replaced (open, new, import): the history is cleared, the state is clean, nothing is dirty,
     // observers and the hook hear Structure::Project. Returns the previous document.
     std::unique_ptr<model::Project> replaceProject(std::unique_ptr<model::Project> project);
+    // +1 per replaceProject(): a part that keeps what belongs to the document (the plug-in host's states) can tell it
+    // is another one before observers hear it at the next flush().
+    std::uint64_t generation() const noexcept { return generation_; }
 
     bool execute(std::unique_ptr<Command> cmd); // false: null, or refused by the guard
     bool undo();                                // false: nothing to undo, or refused by the guard
@@ -114,6 +117,7 @@ private:
     std::uint64_t groupStart_ = 0; // the state id before the open group's first edit
     std::vector<std::unique_ptr<Entry>> observers_;
     std::uint64_t nextObserver_ = 1;
+    std::uint64_t generation_ = 0;
     int deliveringDepth_ = 0;
     bool needsCompact_ = false;
     std::shared_ptr<CommandBus*> self_; // last: destroyed first, so subscriptions see the bus gone

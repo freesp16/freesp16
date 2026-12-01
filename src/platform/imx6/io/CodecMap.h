@@ -30,15 +30,13 @@ void packTdm(std::span<const float* const> logical, int frames, const boards::Td
              std::int16_t* interleaved) noexcept;
 // A stereo pair → interleaved S24_LE (low-aligned in 32 bits) × gain; null = silence.
 void packS24(const float* left, const float* right, int frames, float gain, std::int32_t* interleaved) noexcept;
-// Interleaved stereo S24_LE → a planar pair.
-void unpackS24(const std::int32_t* interleaved, int frames, float* left, float* right) noexcept;
+// Interleaved stereo S24_LE → a planar pair × gain.
+void unpackS24(const std::int32_t* interleaved, int frames, float* left, float* right, float gain = 1.0f) noexcept;
 
 // The HP CUTOFF control voltage: the 12-bit DAC code (DAC7811 on /dev/dac_spi4.0) of afs.hpCutoff 0…1023, kept in
 // the board's calibrated span 4…3276: 4 + 3272·(i/1023)³ (v1 AnalogBoard, an exponential-looking sweep in Hz).
 constexpr int kDacMin = 4, kDacMax = 3276;
 unsigned hpCutoffDacCode(int value1023) noexcept;
-// The filter select line's level: active low (0 = the filter in the loop, 1 = THRU).
-constexpr unsigned char filterSelectLevel(bool filterIn) noexcept { return filterIn ? 0 : 1; }
 // The vendor DAC driver's synchronous write returns 0 on success, a generic one 2: both are a sent word.
 constexpr bool dacWriteOk(long result) noexcept { return result == 0 || result == 2; }
 } // namespace platform::imx6::io

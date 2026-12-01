@@ -24,7 +24,7 @@ struct AudioTopology
 {
     std::uint8_t outputs = 1u << static_cast<int>(OutPort::Main); // bit per OutPort present
     std::uint8_t inputs = 0;                                      // bit per hal::InputPort present
-    bool analogLoop = false;
+    bool analogLoop = false; // the unit's filter board on the loop: its return arrives phase-inverted (afs::AnalogFilterSlot)
 
     constexpr bool has(OutPort p) const noexcept { return (outputs >> static_cast<int>(p) & 1u) != 0; }
 };

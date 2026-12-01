@@ -397,21 +397,18 @@ bool Performer::setPatternLength(int scene, int pattern, int steps)
     return true;
 }
 
-bool Performer::toggleStep(int scene, int pattern, int track, int step)
+bool Performer::setStepTrigger(int scene, int pattern, int track, int step, bool on, int entry)
 {
-    if (step < 0 || step >= base::kStepsPerPattern)
+    if (step < 0 || step >= base::kStepsPerPattern || entry < 1 || entry > 3)
         return false;
     const auto& src = patternAt(bus_.project(), scene, pattern);
     model::StepCell cell = src.cells[static_cast<std::size_t>(wrap(track, base::kTracks))][static_cast<std::size_t>(step)];
-    if (cell.trig == model::Trig::Full || cell.trig == model::Trig::Half)
-        cell.trig = model::Trig::Off; // SEQ-040: a set trigger is removed (a PARAM step stays a PARAM step)
-    else if (cell.trig == model::Trig::Param)
-        cell.trig = stepTrig_ == 2 ? model::Trig::Half : model::Trig::Full;
-    else
-    {
-        cell.trig = stepTrig_ == 2 ? model::Trig::Half : model::Trig::Full;
+    const bool set = cell.trig == model::Trig::Full || cell.trig == model::Trig::Half;
+    if (on == set || (on && cell.trig == static_cast<model::Trig>(entry)))
+        return false;
+    if (cell.empty())
         cell.velocity = 127; // lint-ok: the full MIDI velocity
-    }
+    cell.trig = on ? static_cast<model::Trig>(entry) : model::Trig::Off;
     edit::StepAt at {sceneOf(scene), patternOf(pattern), trackOf(track), step};
     bus_.execute(std::make_unique<edit::SetStepCell>(at, cell, edit::Coalesce::No));
     return true;

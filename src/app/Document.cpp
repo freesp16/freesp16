@@ -19,6 +19,19 @@ base::Result<void> standbyFailure(const char* what, const base::Error& e)
 {
     return base::Result<void>::failure(what, e.detail.empty() ? e.message : e.message + ": " + e.detail);
 }
+// A save into a bundle that was not there before it, failed: what the before-save hook wrote into it (the plug-in
+// states) goes too, so no folder is left that looks like a project.
+bool fresh(const fs::path& bundle)
+{
+    std::error_code ec;
+    return ! fs::exists(bundle, ec) && ! ec;
+}
+void dropFresh(bool wasFresh, const fs::path& bundle)
+{
+    std::error_code ec;
+    if (wasFresh)
+        fs::remove_all(bundle, ec);
+}
 } // namespace
 
 Document::Document(Config config)
@@ -133,6 +146,13 @@ base::Result<void> Document::save()
             path = projectsDir() / (name_ + " " + std::to_string(n) + ".sixteen");
         target(path);
     }
+    const bool first = fresh(bundle_);
+    if (beforeSave_)
+        if (auto r = beforeSave_(bundle_); ! r)
+        {
+            dropFresh(first, bundle_);
+            return r; // the project would name what is not there: nothing written, still to save
+        }
     bus_.flush();
     const auto chunks = bus_.takeDirtyChunks();
     store::SaveOptions options;
@@ -140,6 +160,7 @@ base::Result<void> Document::save()
     if (auto r = store::saveBundle(bus_.project(), bundle_, options); ! r)
     {
         bus_.markModified(chunks); // still to write
+        dropFresh(first, bundle_);
         return r;
     }
     bus_.checkpoint();
@@ -152,6 +173,13 @@ base::Result<void> Document::saveAs(const fs::path& bundle)
 {
     if (readOnly_)
         return base::Result<void>::failure("This project is read-only (saved by a newer freesp16)");
+    const bool first = fresh(bundle);
+    if (beforeSave_)
+        if (auto r = beforeSave_(bundle); ! r) // while bundle() is still the open file
+        {
+            dropFresh(first, bundle);
+            return r;
+        }
     const auto previous = bundle_;
     target(bundle);
     bus_.flush();
@@ -160,6 +188,7 @@ base::Result<void> Document::saveAs(const fs::path& bundle)
     {
         bus_.markModified(chunks);
         target(previous);
+        dropFresh(first, bundle);
         return r;
     }
     bus_.checkpoint();

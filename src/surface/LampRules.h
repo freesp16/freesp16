@@ -78,7 +78,8 @@ inline constexpr std::uint8_t kFaintLevel = 6;                  // the smallest 
 inline constexpr std::uint8_t kPulseSelectedLevel = 170;        // a selected soloed pad breathes near full (own)
 // MUTE LED BRIGHTNESS (`lamps.mutedBrightness`, own): a muted pad's level for OFF (the default), FAINT, LOW, MEDIUM and
 // HIGH. Each step doubles the one before, so the steps look even, and HIGH stays near half of kDimLevel, so a muted pad
-// never looks like an audible one. FAINT is the light a pad a solo elsewhere silences keeps.
+// never looks like an audible one. FAINT is the light a pad a solo elsewhere silences keeps, so under a solo a muted pad
+// is dark whatever the setting (padLamp).
 inline constexpr std::array<std::uint8_t, 5> kMutedPadLevels = {0, kFaintLevel, 12, 24, 48};
 constexpr std::uint8_t mutedPadLevel(int setting) noexcept // the setting's index → the level (out of range: OFF)
 {

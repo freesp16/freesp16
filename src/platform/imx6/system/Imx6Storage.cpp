@@ -4,6 +4,7 @@
 #include "base/Log.h"
 #include "base/os/Process.h"
 #include "platform/shared/Settings.h"
+#include "platform/shared/system/SharedFolder.h"
 
 #include <sys/mount.h>
 #include <unistd.h>
@@ -37,6 +38,8 @@ hal::StoragePaths unitPaths(const hal::PlatformSettings& settings)
     p.cache = p.data + "/cache";
     p.logs = p.data + "/logs";
     p.temp = "/tmp/freesp16"; // tmpfs
+    p.shared =
+        shared::setting(settings, "shared_dir", shared::unitSharedFolder(base::os::environment("BOOTMENU_STICK")));
     return p;
 }
 

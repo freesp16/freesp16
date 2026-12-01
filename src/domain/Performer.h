@@ -142,8 +142,10 @@ public:
     bool muteOthers(int scene, int track); // every other track muted already: unmute all
     bool clearTriggers(int scene, int pattern, int track);
     bool setPatternLength(int scene, int pattern, int steps);
-    bool toggleStep(int scene, int pattern, int track, int step);
-    void setStepTrig(int trig) noexcept { stepTrig_ = trig; } // the TRIGGER TYPE step entry writes (1 FULL, 2 HALF)
+    // A step key's trigger (SEQ-040): `on` gives a step without a FULL / HALF trigger one of type `entry` (1 full,
+    // 2 half, 3 param; an empty cell at velocity 127); off clears a FULL / HALF trigger and keeps the step's locks (a
+    // PARAM step stays one). False: nothing changed.
+    bool setStepTrigger(int scene, int pattern, int track, int step, bool on, int entry = 1);
     bool undo();
     bool redo();
     bool undoRecordingPass();
@@ -175,7 +177,7 @@ private:
     bool shift_ = false;
     TransportState state_ = TransportState::Stopped;
     bool recArmed_ = false;
-    int preCount_ = 0, nudge_ = 0, stepTrig_ = 1;
+    int preCount_ = 0, nudge_ = 0;
     std::uint64_t feedBlocks_ = 0, postedAt_ = 0;
     int feedScene_ = -1, feedPattern_ = -1;
     int pendingScene_ = -1, pendingPattern_ = -1;

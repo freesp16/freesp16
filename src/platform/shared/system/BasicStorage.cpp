@@ -34,11 +34,12 @@ hal::StoragePaths xdgPaths(const std::string& dataOverride)
     p.cache = base::os::cacheDirectory() + "/freesp16";
     p.logs = base::os::cacheDirectory() + "/freesp16/logs";
     p.temp = base::os::tempDirectory() + "/freesp16";
+    p.shared = p.data; // the desktop has no other app to share plug-ins with
     return p;
 }
 
 hal::StoragePaths rootedPaths(const std::string& root)
 {
-    return {root + "/data", root + "/config", root + "/cache", root + "/logs", root + "/temp"};
+    return {root + "/data", root + "/config", root + "/cache", root + "/logs", root + "/temp", root + "/data"};
 }
 } // namespace platform::shared

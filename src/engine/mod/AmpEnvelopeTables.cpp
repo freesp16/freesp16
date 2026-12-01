@@ -2,6 +2,7 @@
 
 #include "base/Limits.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace engine::mod
@@ -48,6 +49,29 @@ void AmpEnvTables::build(Table& t, bool sync, double bpm) const noexcept
         t.hold[k] = framesOf(model::ampenv::envSecondsExact(EnvStage::Hold, idx, sync, bpm), sampleRate_);
         t.release[k] = releaseSegment(model::ampenv::envSecondsExact(EnvStage::Release, idx, sync, bpm), sampleRate_);
     }
+}
+
+float AmpEnvTables::velocityLevel(int index) noexcept
+{
+    if (index <= 0)
+        return 0.0f;
+    if (index >= 127)
+        return 1.0f;
+    struct Run
+    {
+        int to;
+        double slope; // per index
+    };
+    constexpr Run kRuns[] = {{8, 0.001}, {14, 0.003}, {19, 0.006}, {126, 0.008720719}};
+    double level = 0.0031622776; // −50 dB at 1
+    int at = 1;
+    for (const Run& r : kRuns)
+    {
+        const int n = std::min(index, r.to) - at;
+        level += r.slope * std::max(n, 0);
+        at += std::max(n, 0);
+    }
+    return static_cast<float>(level);
 }
 
 void AmpEnvTables::prepare(double sampleRate) noexcept

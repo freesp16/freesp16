@@ -14,6 +14,9 @@
 // is the return (engine inputs kInReturnL/R, one block late like every engine input). On the unit FilterSend is the
 // second AK4452's send & return PCM (hw:ak4452audio,1) through the DSF board; on a computer the interface pairs
 // AFS SEND / AFS RETURN. Without both ports the slot passes the driven signal through (no filter to send to; no digital model).
+// The unit's board has no insert of its own after the MAIN DAC in normal use: MASTER goes round the loop like a track
+// (unit-tested 160f075; the select line stays in its send / return position, platform/imx6/audio/AnalogLoop.h). Its
+// return arrives phase-inverted (livesp16 RED-01): prepare's invertReturn turns it back.
 // ACTIVE off bypasses every stage, except the DRIVE gain, which stays on the master output as on the reference (F107;
 // unity at DRIVE 0, so bit-transparent there).
 //
@@ -72,6 +75,7 @@ public:
 
     void prepare() noexcept; // settled: no fade-in
     void reset() noexcept;   // the send fades in from silence; a running measurement fails
+    void setInvertReturn(bool invert) noexcept { invertReturn_ = invert; } // the return arrives phase-inverted
     // l / r: the driven signal in, the return out (silence when there is no return this block).
     void process(float* l, float* r) noexcept;
     void setReturn(const float* l, const float* r) noexcept // this block's return (null = none); re-arms the tick
@@ -103,7 +107,7 @@ private:
     Ping ping_ = Ping::Idle;
     int flushed_ = 0, captured_ = 0, nextLag_ = 0, bestLag_ = -1, sendRamp_ = 0;
     float best_ = 0.0f;
-    bool clickSent_ = false, ticked_ = false;
+    bool clickSent_ = false, ticked_ = false, invertReturn_ = false;
     alignas(16) float capture_[kPingFrames] {};
     std::atomic<int> latency_ {0};
     std::atomic<std::uint32_t> pings_ {0};
@@ -115,7 +119,9 @@ public:
     AnalogFilterSlot() noexcept;
 
     // ---- message thread ----
-    void prepare(double sampleRate) noexcept; // the configuration settles at once, the drive at its target
+    // The configuration settles at once, the drive at its target. invertReturn: the loop's return arrives
+    // phase-inverted (the unit's board).
+    void prepare(double sampleRate, bool invertReturn = false) noexcept;
     // Lock-free reads (any thread).
     float overLevel() const noexcept { return overLevel_.load(std::memory_order_relaxed); } // the drive out's held peak
     bool over() const noexcept { return overLevel() >= kOverThreshold; }                      // the OVER lamp

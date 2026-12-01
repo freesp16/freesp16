@@ -19,6 +19,7 @@ struct StoragePaths
     std::string cache;   // plugin scan cache, waveform peaks
     std::string logs;
     std::string temp;
+    std::string shared; // Plugins/, shared by every app on the stick (platform/shared/system/SharedFolder.h); "" = data
 };
 
 struct Volume

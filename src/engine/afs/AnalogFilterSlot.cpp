@@ -90,7 +90,12 @@ void ExternalLoop::process(float* l, float* r) noexcept
         std::memcpy(send_.l, l, kBlockBytes);
         std::memcpy(send_.r, r, kBlockBytes);
     }
-    if (retL_ != nullptr)
+    if (retL_ != nullptr && invertReturn_)
+    {
+        dsp::scale(l, retL_, -1.0f, kBlockFrames);
+        dsp::scale(r, retR_, -1.0f, kBlockFrames);
+    }
+    else if (retL_ != nullptr)
     {
         std::memcpy(l, retL_, kBlockBytes);
         std::memcpy(r, retR_, kBlockBytes);
@@ -192,9 +197,10 @@ AnalogFilterSlot::AnalogFilterSlot() noexcept
     std::fill(std::begin(dipGain_), std::end(dipGain_), 1.0f);
 }
 
-void AnalogFilterSlot::prepare(double sampleRate) noexcept
+void AnalogFilterSlot::prepare(double sampleRate, bool invertReturn) noexcept
 {
     const double fs = sampleRate > 0.0 ? sampleRate : 44100.0;
+    loop_.setInvertReturn(invertReturn);
     loop_.prepare();
     overHoldSamples_ = static_cast<int>(0.5 * fs + 0.5);
     cur_ = target_ = wanted(); // no dip across a prepare

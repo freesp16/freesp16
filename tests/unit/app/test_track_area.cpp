@@ -105,7 +105,6 @@ TEST_CASE("track area: SEQUENCE view and commands edit the current pattern", "[a
     CHECK_FALSE(a.cmd("seq.confirmClear", 0, 0, 0b110)); // nothing left to clear: the screen's toast
     REQUIRE(a.bus.undo());
     CHECK(a.bus.project().scenes[0].patterns[0].cells[0][1].trig == model::Trig::Full);
-    CHECK(a.cmd("seq.triggerType", 1));
 }
 
 TEST_CASE("track area: SELECT FX, bypass, FX mode and the effect knob keys", "[app][track]")

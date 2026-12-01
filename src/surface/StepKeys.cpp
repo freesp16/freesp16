@@ -63,19 +63,26 @@ bool StepKeys::stepKey(int key, bool pressed)
     switch (mode_)
     {
     case KeyMode::Off:
+    {
+        // An empty step gets its trigger on the press, so it plays this pass; a set one is cleared on the release,
+        // unless hold + turn locked it meanwhile.
+        const int step = (shownBar() - 1) * kKeys + key - 1;
+        const bool inside = step < perf_.patternLength(scene, pattern);
         if (pressed)
         {
             heldStep_ = key;
             lockWritten_ = false;
+            added_ = inside && perf_.setStepTrigger(scene, pattern, shell_.selectedTrack(), step, true,
+                                                    1 + std::clamp(shell_.stepEntry(), 0, 2));
         }
         else if (heldStep_ == key)
         {
-            const int step = (shownBar() - 1) * kKeys + key - 1;
-            if (! lockWritten_ && step < perf_.patternLength(scene, pattern))
-                perf_.toggleStep(scene, pattern, shell_.selectedTrack(), step);
+            if (inside && ! added_ && ! lockWritten_)
+                perf_.setStepTrigger(scene, pattern, shell_.selectedTrack(), step, false);
             heldStep_ = 0;
         }
         return false; // the shell sees the step keys too (hold + turn = a lock)
+    }
     case KeyMode::Pattern:
         if (pressed)
             select(scene, key - 1);

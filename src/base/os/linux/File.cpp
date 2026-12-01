@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -234,6 +235,56 @@ MappedFile& MappedFile::operator= (MappedFile&& o) noexcept
         size_ = o.size_;
         o.data_ = nullptr;
         o.size_ = 0;
+    }
+    return *this;
+}
+
+Result<FolderLock> FolderLock::acquire(const std::string& folder)
+{
+    const int fd = ::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
+        return ioError("Could not open the folder", folder);
+    int r = 0;
+    while ((r = ::flock(fd, LOCK_EX | LOCK_NB)) != 0 && errno == EINTR)
+    {
+    }
+    const bool unsupported =
+        r != 0 && (errno == ENOLCK || errno == ENOTSUP || errno == EOPNOTSUPP || errno == ENOSYS || errno == EINVAL);
+    if (r != 0 && ! unsupported)
+    {
+        const auto err =
+            errno == EWOULDBLOCK ? Error {"The folder is in use", folder} : ioError("Could not lock the folder", folder);
+        ::close(fd);
+        return err;
+    }
+    FolderLock lock;
+    lock.fd_ = fd;
+    lock.locked_ = ! unsupported;
+    return lock;
+}
+
+FolderLock::~FolderLock()
+{
+    if (fd_ >= 0)
+        ::close(fd_); // closing the last descriptor releases the lock
+}
+
+FolderLock::FolderLock(FolderLock&& o) noexcept : fd_(o.fd_), locked_(o.locked_)
+{
+    o.fd_ = -1;
+    o.locked_ = false;
+}
+
+FolderLock& FolderLock::operator= (FolderLock&& o) noexcept
+{
+    if (this != &o)
+    {
+        if (fd_ >= 0)
+            ::close(fd_);
+        fd_ = o.fd_;
+        locked_ = o.locked_;
+        o.fd_ = -1;
+        o.locked_ = false;
     }
     return *this;
 }

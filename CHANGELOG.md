@@ -3,6 +3,67 @@
 All notable changes to freesp16, newest first. The release notes and the files of each version are on the
 [releases page](https://github.com/freesp16/freesp16/releases). Releases are built from the `v<version>` tags.
 
+## [0.2.3] - 2026-11-30
+
+CLAP plug-ins on the unit: instruments on PLUGIN tracks and effects in the FX slots, with presets for both and for the
+built-in effects. Open projects that use plug-ins in 0.2.3 or later only: older versions don't know PLUGIN tracks or
+plug-in effects.
+
+### Added
+- **CLAP plug-ins.** Put `.clap` files built for the unit in `Plugins/` at the root of the stick. The folder is
+  shared with every app on the stick that hosts plug-ins. freesp16 follows the
+  [sp16plugins](https://github.com/hdslave/sp16plugins) standard (SPEC 0.2).
+- **PLUGIN tracks:** choose PLUGIN in TRACK TYPE, then the instrument in the TRACK MENU's SELECT PLUGIN. Its page
+  shows the plug-in's own screen, or six of its parameters on the encoders when it has none. The pads, the sequencer
+  and MIDI play it, and HOME shows its VOLUME, PAN and TRANSPOSE.
+- **Plug-in effects** in FX1, FX2, SEND and MASTER (SELECT EFFECT PLUGIN). The effect page's EDITOR shows the
+  plug-in's screen at its own aspect ratio.
+- **Plug-in presets:** SAVE PRESET, your presets, the plug-in's bundled presets, or INIT. Your presets go to
+  `Presets/Plugins/` at the root of the stick, where every app on the stick finds them.
+- **Presets for the built-in effects:** a few factory presets per effect, INIT, and your own, saved in `Presets/FX/`.
+  The PRESET card in the context bar names the current preset, adds a `*` once you change it, steps through the list
+  with ‹ › and opens the PRESETS browser. LOAD PRESET, INIT and SAVE PRESET can be undone.
+- **Plug-in sounds are saved with the project,** and SAVE AS takes them along. RENDER AUDIO renders plug-in tracks
+  and effects as you hear them.
+
+### Changed
+- **STOP** fades looping samples out on the first press and lets one-shot envelopes and effect tails ring out. A
+  second STOP silences everything: voices, auditions, repeats and plug-in tails.
+- **DSP USAGE replaces CPU USAGE** (UTILITY › DISPLAY), which showed nothing in the status row. "DSP 37%" is the time
+  the audio engine needs against the real time, averaged over a second. It turns the warning colour from 80 %, or
+  when the audio dropped out (an xrun) in that second.
+
+## [0.2.2] - 2026-11-30
+
+Projects saved by 0.2.2 open read-only in 0.2.1 and older, because SWING is now stored on its new scale.
+
+### Changed
+- **Louder like the stock unit, no more.** The amp envelope's VELOCITY follows the stock law: 127 is unity, lower
+  values only attenuate. 0.2.1 used the fader law, so the default 127 added 6 dB to every hit. A default project now
+  keeps the stock 6 dB of headroom, and two loud tracks no longer clip the main output.
+- **SWING runs from 0 to 75 %**, one per detent, as on the stock BPM/QUANTIZE screen. It was 0–50 in steps of 2.
+  The value is the delay of the odd steps in % of a step, so 50 sounds as before. Projects from older versions open
+  with their swing converted; stock projects keep swings above 50.
+- **Step keys enter a trigger on the press**, so a step set while the sequencer plays sounds in the same pass. A set
+  step is still cleared on the release, unless you held it and turned a knob to lock it. SEQUENCE's TRIGGER TYPE
+  (FULL, HALF, PARAM) now sets what the step keys enter, on every screen; it did nothing before. Holding an empty step
+  and turning a knob now sets a trigger too: choose PARAM for a step that carries only locks.
+- **Bigger text in the browsers, lists and menus:** body text is 20 px instead of 17 (12.5 px on the unit's panel).
+  The rows keep their height, so every list shows as many rows as before.
+
+### Fixed
+- **Analog filter:** ACTIVE switches the filter in and out again. The filter select line was inverted, so the filter
+  sat in the MAIN output while ACTIVE was off, which dulled the master, and dropped out when ACTIVE was turned on. In
+  MASTER mode, the unit now uses the board's own filter after the MAIN output, as the stock software does, instead of
+  the send/return loop. The send to the filter has the stock 6 dB pad back, so DRIVE no longer overdrives at every
+  setting.
+- **Scene BPM:** choosing any pattern of a scene that has a BPM sets the tempo to it, as the 1.6 addendum describes.
+  The tempo shows in BPM/QUANTIZE and is saved with the project. Before, it changed only on a scene change and a knob
+  turn threw it away.
+- **Pads that looked stuck after changing MUTE LED BRIGHTNESS:** at FAINT, a muted pad lit like a pad that another
+  track's solo silences. With a solo on (MUTE held + a pad), muting or unmuting the other pads then changed neither
+  their light nor their sound. Under a solo, a muted pad is now dark at every setting.
+
 ## [0.2.1] - 2026-11-29
 
 Needs [boot menu 1.3.0](https://github.com/freesp16/bootmenu/releases/tag/v1.3.0) or later for the POWER key and
@@ -132,6 +193,8 @@ and TORAIZ AS-1 tracks. It also opens SP-16 projects.
 ### Not available yet
 - PRO DJ LINK sync, SAVE AS PACKAGE, EXPORT / IMPORT SCENE, AUDIO INPUT BPM, and a ready-made Linux build.
 
+[0.2.3]: https://github.com/freesp16/freesp16/releases/tag/v0.2.3
+[0.2.2]: https://github.com/freesp16/freesp16/releases/tag/v0.2.2
 [0.2.1]: https://github.com/freesp16/freesp16/releases/tag/v0.2.1
 [0.2.0]: https://github.com/freesp16/freesp16/releases/tag/v0.2.0
 [0.1.0]: https://github.com/freesp16/freesp16/releases/tag/v0.1.0

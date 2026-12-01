@@ -200,7 +200,7 @@ TEST_CASE("snapshot.utility: every setting is on one category page", "[snapshot]
           "PARITY MODE", "INPUT LATENCY", "STRETCH ENGINE", "MAIN", "ASSIGN 3/4", "ASSIGN 5/6", "ASSIGN 7/8",
           "HEADPHONES", "AFS SEND", "AFS RETURN"}},
         {"utility.display",
-         {"LCD BRIGHTNESS", "SCREEN SAVER", "THEME", "UI SCALE", "AMP ENV AUTO ZOOM", "CPU USAGE",
+         {"LCD BRIGHTNESS", "SCREEN SAVER", "THEME", "UI SCALE", "AMP ENV AUTO ZOOM", "DSP USAGE",
           "TOUCH PANEL CALIBRATION"}},
         {"utility.system",
          {"AUTO STANDBY", "RESUME", "AUTOSAVE", "LIBRARY LOCATIONS", "KEYBOARD MAP", "SIXTEEN EXTENSIONS"}},
@@ -219,7 +219,7 @@ TEST_CASE("snapshot.utility: every setting is on one category page", "[snapshot]
           List {"SYNC SOURCE SELECT", "AUDIO IN SOURCE", "AUDIO IN OFFSET", "LINK SETTING"});
     const u::UtilityView desktop {}; // no backlight, standby or touch panel
     CHECK(u::rowLabels("utility.display", values, &desktop) ==
-          List {"THEME", "UI SCALE", "AMP ENV AUTO ZOOM", "CPU USAGE"});
+          List {"THEME", "UI SCALE", "AMP ENV AUTO ZOOM", "DSP USAGE"});
 }
 
 TEST_CASE("snapshot.utility: a preference edits live, BACK restores it and stays on the page", "[snapshot]")

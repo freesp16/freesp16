@@ -48,6 +48,7 @@ public:
     void selectTrack(int track0) override { shell_.selectTrack((track0 & (base::kTracks - 1)) + 1); }
     int shownBar() const override { return shell_.state().shownBar; }
     void showBar(int bar0) override { shell_.state().shownBar = bar0; }
+    int stepEntry() const override { return shell_.state().stepEntry; }
     void trackHit(int track0, double nowMs) override
     {
         shell_.state().tracks[static_cast<std::size_t>(track0 & (base::kTracks - 1))].lastHitMs = nowMs;

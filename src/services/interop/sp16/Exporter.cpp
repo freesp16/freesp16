@@ -69,6 +69,11 @@ void effectToIr(Ctx& c, const model::EffectSlot& in, ir::Effect& out, const std:
         c.lost(path + ".effectType", "VINTAGE PITCH", "Off", "freesp16's own effect (no stock counterpart)", As);
         out.type = "Off";
     }
+    else if (in.type == model::EffectType::Plugin)
+    {
+        c.lost(path + ".effectType", "PLUGIN", "Off", "a hosted CLAP effect (no stock counterpart)", As);
+        out.type = "Off";
+    }
     else if (in.type == model::EffectType::Off)
         out.type = orig.type && (*orig.type == "Off" || *orig.type == "None") ? *orig.type : std::string("Off");
     else
@@ -590,7 +595,7 @@ ir::Project toIr(Ctx& c, const model::Project& p, const ir::Project& orig, int o
     afsToIr(s.afs, pp.afsEnabled, pp.afsRouteMode, pp.afsSendMode, pp.afsSendTrack);
     pp.softLimiter = s.softLimiter;
     pp.playArrangement = s.playArrangement;
-    pp.swingRate = (std::clamp(s.swing, 50, 75) - 50) * 2.0; // the shown 0–50 (assumed)
+    pp.swingRate = std::clamp(s.swing, 0, 75); // the shown 0–75 (assumed)
     pp.bpm = s.tempo;
     pp.patternQuantize = quantizeVar(s.patternQuantize, orig.props.patternQuantize);
     pp.padQuantize = quantizeVar(s.padQuantize, orig.props.padQuantize);

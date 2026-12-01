@@ -73,12 +73,12 @@ void packS24(const float* l, const float* r, int frames, float gain, std::int32_
     }
 }
 
-void unpackS24(const std::int32_t* in, int frames, float* l, float* r) noexcept
+void unpackS24(const std::int32_t* in, int frames, float* l, float* r, float gain) noexcept
 {
     for (int i = 0; i < frames; ++i)
     {
-        l[i] = shared::fromS24(in[2 * i]);
-        r[i] = shared::fromS24(in[2 * i + 1]);
+        l[i] = shared::fromS24(in[2 * i]) * gain;
+        r[i] = shared::fromS24(in[2 * i + 1]) * gain;
     }
 }
 

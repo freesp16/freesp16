@@ -43,6 +43,8 @@ struct FakeShell final : surface::ShellPort
     int bar = 0;
     int shownBar() const override { return bar; }
     void showBar(int b) override { bar = b; }
+    int entry = 0;
+    int stepEntry() const override { return entry; }
     void trackHit(int t, double) override { hits.push_back(t); }
     bool showing(Destination d) const override { return showingAny && showingNow == d; }
     void open(Destination d) override
@@ -331,7 +333,7 @@ TEST_CASE("PATTERN mode selects patterns; PATTERN + pad clears a track and keeps
     r.tap(Control::Pattern);
     CHECK(r.router.steps().mode() == surface::KeyMode::Off);
 
-    r.perf.toggleStep(0, 3, 5, 0);
+    r.perf.setStepTrigger(0, 3, 5, 0, true);
     REQUIRE(r.perf.stepTrig(0, 3, 5, 0) == 1);
     r.press(Control::Pattern);
     r.tap(Control::Pad6);
@@ -371,17 +373,24 @@ TEST_CASE("SHIFT + PATTERN: pattern-length mode on the step and BAR keys (SCN-01
     CHECK(r.router.steps().mode() == surface::KeyMode::Off);
 }
 
-TEST_CASE("step entry: a short press toggles a trigger; hold + turn writes a lock instead; a screen may take the keys")
+TEST_CASE("step entry: a press sets an empty step, a release clears a set one unless hold + turn locked it")
 {
     Rig r;
     r.shell.selected = 2;
-    r.tap(Control::Step5);
+    r.press(Control::Step5);
+    CHECK(r.perf.stepTrig(0, 0, 2, 4) == 1); // on the press: it plays this pass
+    r.release(Control::Step5);
     CHECK(r.perf.stepTrig(0, 0, 2, 4) == 1);
     CHECK(r.shell.forwardedControl(Control::Step5)); // the shell sees it too (UID-166)
-    r.press(Control::Step6);
+    r.press(Control::Step5);
     r.ev(Kind::Turn, Control::Knob1, 1);
-    r.release(Control::Step6);
-    CHECK(r.perf.stepTrig(0, 0, 2, 5) == 0);
+    r.release(Control::Step5);
+    CHECK(r.perf.stepTrig(0, 0, 2, 4) == 1); // hold + turn: a lock, the trigger stays
+    r.tap(Control::Step5);
+    CHECK(r.perf.stepTrig(0, 0, 2, 4) == 0);
+    r.shell.entry = 1; // TRIGGER TYPE HALF
+    r.tap(Control::Step6);
+    CHECK(r.perf.stepTrig(0, 0, 2, 5) == 2);
     r.shell.capture = surface::kCaptureSteps;
     r.tap(Control::Step7);
     CHECK(r.perf.stepTrig(0, 0, 2, 6) == 0);
@@ -395,7 +404,7 @@ TEST_CASE("step keys: PATTERN mode wins over a screen that takes them; the BAR k
 {
     Rig r;
     r.shell.capture = surface::kCaptureSteps | surface::kCaptureBars; // SEQUENCE
-    r.perf.toggleStep(0, 4, 0, 0);
+    r.perf.setStepTrigger(0, 4, 0, 0, true);
     r.tap(Control::Pattern);
     r.tap(Control::Step5);
     CHECK(r.perf.pendingPattern() == 4);

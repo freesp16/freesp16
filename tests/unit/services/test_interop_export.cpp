@@ -238,6 +238,7 @@ TEST_CASE("export: what the stock cannot hold is reported", "[services][interop]
     t.type = model::TrackType::Plugin;
     t.name = "LEAD";
     t.insertFx[0].type = model::EffectType::VintagePitch;
+    t.insertFx[1].type = model::EffectType::Plugin;
     t.ampEnv.hold = 127.0 / 128.0;
     t.lfo.destination = "volume";
     p->scenes[0].tracks[1].playback.sample = "sha256:abc";
@@ -252,10 +253,11 @@ TEST_CASE("export: what the stock cannot hold is reported", "[services][interop]
     const auto e = exportOf(*p, nullptr);
     const auto text = e.report.toText();
     INFO(text);
-    for (const char* rule : {"no stock counterpart", "the stock has no track names", "freesp16's own effect",
-                             "the stock has 127 steps", "no stock destination id", "sample not on the stock disk",
-                             "no stock slot for this parameter", "value-change field", "per-step velocity",
-                             "freesp16's own step settings", "the arranger is not exported", "MIDI learn"})
+    for (const char* rule :
+         {"no stock counterpart", "the stock has no track names", "freesp16's own effect", "a hosted CLAP effect",
+          "the stock has 127 steps", "no stock destination id", "sample not on the stock disk",
+          "no stock slot for this parameter", "value-change field", "per-step velocity", "freesp16's own step settings",
+          "the arranger is not exported", "MIDI learn"})
     {
         INFO(rule);
         CHECK(text.find(rule) != std::string::npos);

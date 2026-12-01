@@ -26,6 +26,7 @@ std::unique_ptr<model::Project> CommandBus::replaceProject(std::unique_ptr<model
 {
     group_.reset();
     auto old = std::exchange(project_, project ? std::move(project) : model::newProject());
+    ++generation_;
     history_.clear();
     history_.touch();
     history_.markClean();

@@ -70,6 +70,6 @@ private:
     int chosenScene_ = 0;
     bool patternDown_ = false, patternUsed_ = false;
     int heldStep_ = 0; // step entry: the key held (1–16), 0 = none
-    bool lockWritten_ = false;
+    bool lockWritten_ = false, added_ = false; // added_: the held key's press set its trigger
 };
 } // namespace surface

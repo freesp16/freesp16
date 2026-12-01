@@ -160,8 +160,8 @@ TEST_CASE("the pad ladder: an empty track lights without flashing; a muted pad i
 }
 
 // MUTE LED BRIGHTNESS (lamps.mutedBrightness): OFF keeps a muted pad dark; the other settings light it steadily in its
-// track colour at one level, in every mode that shows the track, selected, soloed, hit or empty; PAD/BUTTON BRIGHTNESS
-// scales it like any lamp and never puts it out.
+// track colour at one level, in every mode that shows the track, selected, hit or empty; under a solo it is dark, so a
+// mute toggle there always changes the light; PAD/BUTTON BRIGHTNESS scales it like any lamp and never puts it out.
 TEST_CASE("the pad ladder: MUTE LED BRIGHTNESS lights a muted pad at its own level")
 {
     REQUIRE(kMutedPadLevels.size() == 5); // OFF, FAINT, LOW, MEDIUM, HIGH
@@ -185,8 +185,7 @@ TEST_CASE("the pad ladder: MUTE LED BRIGHTNESS lights a muted pad at its own lev
             CHECK(lamp.mode == (setting == 1 ? LampMode::Faint : LampMode::Level));
             CHECK(lamp.rgb == 0x30A0FF); // the track colour
             CHECK(resolve(lamp, 0).level == level);
-            p.selected = true; // selected, soloed, hit, empty: the same steady light (no full, breath or flash)
-            p.soloed = p.anySolo = true;
+            p.selected = true; // selected, hit, empty: the same steady light (no full or flash)
             p.lastHitMs = 0;
             CHECK(padLamp(mode, p).mode == lamp.mode);
             CHECK(resolve(padLamp(mode, p), 0).level == level);
@@ -196,6 +195,9 @@ TEST_CASE("the pad ladder: MUTE LED BRIGHTNESS lights a muted pad at its own lev
             const auto dimmest = resolve(lamp, 0, LampBrightness::Dimmed3).level; // PAD/BUTTON BRIGHTNESS
             CHECK(dimmest > 0);
             CHECK(dimmest <= level);
+            p.anySolo = true; // a solo (elsewhere or its own): dark, unlike the faint pad the solo silences
+            CHECK(padLamp(mode, p).mode == LampMode::Off);
+            p.anySolo = false;
             p.mutedLevel = 0; // OFF: dark again
             CHECK(padLamp(mode, p).mode == LampMode::Off);
         }
@@ -252,7 +254,7 @@ TEST_CASE("lamp frame: pads by track, mode keys one-hot, REC / PLAY, the step en
     CHECK(f[Control::Rec].mode == LampMode::On);
     CHECK(f[Control::Rec].rgb == lampcolour::red);
     CHECK(f[Control::Play].mode == LampMode::On);
-    r.perf.toggleStep(0, 0, 0, 2);
+    r.perf.setStepTrigger(0, 0, 0, 2, true);
     f = r.frame();
     CHECK(f[Control::Step3].mode == LampMode::On);
     CHECK(f[Control::Step4].mode == LampMode::Off);
@@ -263,7 +265,7 @@ TEST_CASE("lamp frame: pads by track, mode keys one-hot, REC / PLAY, the step en
 TEST_CASE("lamp frame: PATTERN mode shows the current, pending and recorded patterns")
 {
     Rig r;
-    r.perf.toggleStep(0, 5, 0, 0);
+    r.perf.setStepTrigger(0, 5, 0, 0, true);
     r.tap(Control::Pattern);
     r.tap(Control::Step3); // request pattern 3
     auto f = r.frame();
@@ -278,8 +280,8 @@ TEST_CASE("lamp frame: locked steps show; the BAR keys keep the length in PATTER
 {
     Rig r;
     r.perf.setPatternLength(0, 0, 32);
-    r.perf.toggleStep(0, 0, 0, 0); // a trigger
-    r.perf.toggleStep(0, 0, 0, 1); // a trigger with a lock
+    r.perf.setStepTrigger(0, 0, 0, 0, true); // a trigger
+    r.perf.setStepTrigger(0, 0, 0, 1, true); // a trigger with a lock
     const auto lock = [&](int step) {
         r.bus.execute(std::make_unique<edit::SetStepLock>(
             edit::StepAt {base::SceneIndex {0}, base::PatternIndex {0}, base::TrackIndex {0}, step}, model::LockSlot::Pitch,
@@ -305,7 +307,7 @@ TEST_CASE("lamp frame: the sequencer flashes the pad each step sounds on (its tr
     Rig r;
     r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType,
                                                    base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {3}), 1.0));
-    r.perf.toggleStep(0, 0, 3, 2);
+    r.perf.setStepTrigger(0, 0, 3, 2, true);
     LampFeed feed;
     feed.playing = true;
     feed.playStep = 2;

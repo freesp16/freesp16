@@ -39,12 +39,10 @@ bool Imx6AnalogLoop::writeLine(int line, unsigned char level, const char* what) 
     return true;
 }
 
-void Imx6AnalogLoop::setRouting(bool viaFilter)
+void Imx6AnalogLoop::selectLoop()
 {
-    if (lastRouting_ == static_cast<int>(viaFilter))
-        return;
-    if (writeLine(kSelectLine, io::filterSelectLevel(viaFilter), "filter select"))
-        lastRouting_ = viaFilter ? 1 : 0;
+    if (! loopSelected_ && writeLine(kSelectLine, 0, "filter select"))
+        loopSelected_ = true;
 }
 
 void Imx6AnalogLoop::setLimiter(bool on)

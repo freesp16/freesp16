@@ -149,9 +149,10 @@ LampState padLamp(LampPadMode mode, const PadLamp& p) noexcept
     // lights like any other, so its mute shows on the pad too.
     if (mode == LampPadMode::Slice && ! p.inSlices)
         return {};
-    // Silent, no hit flash. Muted: off, soloed or not, unless MUTE LED BRIGHTNESS gives it a steady level (selected,
-    // soloed or hit alike); silenced only by another track's solo: the smallest light.
-    if (p.muted && p.mutedLevel == 0)
+    // Silent, no hit flash. Muted: off, unless MUTE LED BRIGHTNESS gives it a steady level (selected or hit alike) and
+    // no track is soloed; silenced only by another track's solo: the smallest light. Under a solo a muted pad stays
+    // dark whatever the setting, or FAINT would make a mute toggle there change neither the light nor the sound.
+    if (p.muted && (p.mutedLevel == 0 || p.anySolo))
         return {};
     if (p.muted && p.mutedLevel <= kFaintLevel) // FAINT: the light of a pad a solo silences
         return faint(p.rgb);

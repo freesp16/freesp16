@@ -287,7 +287,7 @@ void CodecGroup::writeAux(Pcm& p, const std::int32_t* bytes) noexcept
         snd_pcm_prepare(p.pcm); // restarts at its threshold
 }
 
-void CodecGroup::readCapture(Pcm& p, std::int32_t* bytes, int firstInput) noexcept
+void CodecGroup::readCapture(Pcm& p, std::int32_t* bytes, int firstInput, float gain) noexcept
 {
     const auto period = static_cast<snd_pcm_sframes_t>(format_.periodFrames);
     snd_pcm_t* pcm = p.pcm;
@@ -305,7 +305,7 @@ void CodecGroup::readCapture(Pcm& p, std::int32_t* bytes, int firstInput) noexce
     float* r = buffers_.input(firstInput + 1);
     if (avail >= period && snd_pcm_readi(pcm, bytes, static_cast<snd_pcm_uframes_t>(period)) == period)
     {
-        io::unpackS24(bytes, static_cast<int>(period), l, r);
+        io::unpackS24(bytes, static_cast<int>(period), l, r, gain);
         return;
     }
     captureGaps_.fetch_add(1, std::memory_order_relaxed);
@@ -322,9 +322,9 @@ void CodecGroup::run() noexcept
     while (! quit_.load(std::memory_order_acquire))
     {
         if (lineIn_)
-            readCapture(*lineIn_, lineBytes_.data(), 0);
+            readCapture(*lineIn_, lineBytes_.data(), 0, 1.0f);
         if (return_)
-            readCapture(*return_, returnBytes_.data(), 2);
+            readCapture(*return_, returnBytes_.data(), 2, options_.returnGain);
         for (int c = 0; c < format_.outputChannels; ++c)
         {
             float* out = const_cast<float*>(buffers_.output(c));
@@ -351,7 +351,7 @@ void CodecGroup::run() noexcept
         }
         if (send_)
         {
-            io::packS24(buffers_.output(io::kSendFirst), buffers_.output(io::kSendFirst + 1), frames, 1.0f,
+            io::packS24(buffers_.output(io::kSendFirst), buffers_.output(io::kSendFirst + 1), frames, options_.sendGain,
                         sendBytes_.data());
             writeAux(*send_, sendBytes_.data());
         }
@@ -365,8 +365,7 @@ void CodecGroup::run() noexcept
         }
         const std::int64_t now = base::os::monotonicNs();
         const std::int64_t periodNs = static_cast<std::int64_t>(frames) * 1'000'000'000 / 44100;
-        loadPermille_.store(static_cast<std::uint32_t>(std::clamp<std::int64_t>(spent * 1000 / periodNs, 0, 10000)),
-                            std::memory_order_relaxed);
+        load_.record(spent, periodNs);
         wake = now;
         ++index;
         periods_.fetch_add(1, std::memory_order_relaxed);
@@ -380,7 +379,7 @@ hal::AudioStats CodecGroup::stats() const noexcept
     s.xruns = xruns_.load(std::memory_order_relaxed);
     s.outputLatencyFrames = static_cast<std::int64_t>(format_.periodFrames) * format_.periods;
     s.inputLatencyFrames = lineIn_ ? format_.periodFrames : 0;
-    s.load = static_cast<float>(loadPermille_.load(std::memory_order_relaxed)) / 1000.0f;
+    s.load = load_.last();
     return s;
 }
 } // namespace platform::imx6
