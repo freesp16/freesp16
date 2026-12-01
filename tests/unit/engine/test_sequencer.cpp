@@ -567,3 +567,66 @@ TEST_CASE("seq.trackLength: buildPattern keeps the cells and passes a track's ow
     CHECK(p.trackStep(2, 23) == 3);  // run step 23 of a 5-step track
     CHECK(p.trackStep(0, 23) == 7);  // a track without its own: the pattern's step
 }
+
+TEST_CASE("seq.notes: a note track's (MIDI, AS-1, PLUGIN) pattern notes play at their exact starts "
+              "and their steps stay silent",
+          "[seq][notes]")
+{
+    Rig r;
+    model::Pattern p = pattern(16, 0, {0, 2}); // the steps' cells the roll's grid shows
+    p.notes = {{0, 60, 100, 0, 120}, {0, 64, 90, 240, 60}}; // ("as played") over the same steps
+    const auto* d = engine::seq::buildPattern(p, 1u << 0); // track 0 is a note track (EngineSync's mask)
+    r.owned.push_back(d);
+    r.seq.install(0, 0, d);
+    r.sw.setPatternLength(0, 0, p.length);
+    r.seq.setNoteRoot(0, 0, 60); // as Engine::installScene sets it for a note track
+    r.seq.setNoteGate(0, 0, false);
+    r.clock.play();
+    r.runUntilPpq(2.0);
+    // The steps at 0 and 2 are silent: a step that starts a note is not the track's sound. The notes play at
+    // tick 0 and tick 240 (a half quarter), each its own key, velocity and length.
+    const auto ons = r.of(NoteKind::On, 0);
+    REQUIRE(ons.size() == 2);
+    CHECK(ons[0].frame == frameOf(0.0));
+    CHECK(ons[0].e.keyed);
+    CHECK(ons[0].e.key == 60);
+    CHECK(ons[0].e.velocity == 100);
+    CHECK(ons[1].frame == frameOf(0.5)); // tick 240 = half a quarter
+    CHECK(ons[1].e.keyed);
+    CHECK(ons[1].e.key == 64);
+    CHECK(ons[1].e.velocity == 90);
+    const auto offs = r.of(NoteKind::Off, 0);
+    REQUIRE(offs.size() == 2); // each note closes after its own length: 120 then 60 ticks
+    CHECK(offs[0].frame == frameOf(0.25) + 1); // 120 ticks; the half-frame rounds up (llround)
+    CHECK(offs[1].frame == frameOf(0.625)); // 0.5 PPQ + 60 ticks
+}
+
+TEST_CASE("seq.notes: a pad on a note track records its exact note; a GATE pad's note is held until its lift",
+          "[seq][notes][record]")
+{
+    Rig r;
+    r.setPattern(0, 0, pattern(16, 0, {}));
+    r.seq.setNoteRoot(0, 0, 60); // a PLUGIN / MIDI / AS-1 track's NOTE 1
+    r.seq.setNoteGate(0, 0, true);
+    r.seq.setRecordArmed(true);
+    r.seq.setRecordQuantize(model::QuantizeUnit::Step);
+    r.clock.play();
+    r.runUntilPpq(1.05); // step 5 is being rendered; the quantised press lands on step 4
+    const engine::notes::LiveNote press {.pad = 0, .track = 0, .velocity = 100};
+    r.step({press});
+    r.runUntilPpq(1.55); // the pad is held for about half a step (a ONE SHOT note would be 120 ticks)
+    const engine::notes::LiveNote lift {.pad = 0, .track = 0, .velocity = 0};
+    r.step({lift});
+    r.runUntilPpq(1.8);
+    const auto rec = r.events.of(EngineEvent::Kind::RecordedNote);
+    REQUIRE(rec.size() == 1); // one note: the press opened it, the lift measured its length
+    CHECK(rec[0].track == 0);
+    CHECK(rec[0].note == 60);
+    CHECK(rec[0].value == 100);
+    // "As played": the note starts where it was heard (inside the quantised step 4), not snapped to the grid;
+    // the length is the hold's measure, not the step's.
+    CHECK(rec[0].noteStart >= 4 * model::kNoteTicksPerStep);
+    CHECK(rec[0].noteStart < 5 * model::kNoteTicksPerStep);
+    const int length = static_cast<int>(rec[0].noteLength);
+    CHECK(length >= 200); // about half a step held (240 ticks), clearly more than a ONE SHOT's 120
+}

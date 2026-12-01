@@ -355,8 +355,8 @@ void Sequencer::emitNotes(const Where& w, double a, double b, notes::NoteRouter&
         if (n.start >= maxStart)
             continue; // hidden: beyond the pattern's length
         const double end = at + std::min<int>(n.length, maxStart - n.start) * tickPpq;
-        if (end <= lo)
-            continue; // sounded before the window
+        if (at < lo)
+            continue; // started before this window: the window that held its start pushed it (the windows tile [p0, p1))
         const int frame = frameAt(at, p0, ppf);
         if (frame >= frameEnd)
             continue; // the old pattern's events stop before the boundary frame
