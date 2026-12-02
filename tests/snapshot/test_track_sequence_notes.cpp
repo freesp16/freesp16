@@ -1,8 +1,7 @@
-// A note track's SEQUENCE (MIDI / AS-1 / PLUGIN): the piano roll over the whole pattern above the trigger strip of
-// the shown bar, the strip's cells following the notes (model::Pattern::syncNoteSteps), and the gestures: a tap on a
-// note selects it and the wheel cycles the notes; a tap on an empty strip cell puts a note there (seq.stepNote), a
-// tap on a lit one takes the step's notes away; a drag on the empty field pans the pitches; the buttons' row stays
-// the buttons' (a tap there never reaches the roll).
+// A note track's SEQUENCE (MIDI / AS-1 / PLUGIN): the piano roll alone is the screen — one view of the pattern, in
+// step with the hardware sequencer (the grid follows the notes, model::Pattern::syncNoteSteps), so a tap selects a
+// note, the wheel and the NOTE column edit them, the velocity lane opens MOTION and BACK returns to the roll; the
+// roll never draws or erases notes by tapping (the step keys and the pads are the entry).
 #include "snapshot/Fixture.h"
 #include "snapshot/Screens.h"
 
@@ -31,8 +30,6 @@ struct NoteFixture
         notes = {{60, 100, 0, 120}, {64, 90, 240, 60}, {67, 110, 240, 240}, {62, 100, 480, 120}, {55, 80, 840, 480}};
         view.length = 16;
         view.noteTrack = true;
-        for (const int s : {0, 2, 4, 7})
-            view.cells[static_cast<std::size_t>(s)].kind = gui::StepKind::Full;
         view.notes = notes;
         fx.views["sequence"] = &view;
         fx.shell->state().selectedTrack = track + 1;
@@ -68,7 +65,14 @@ struct NoteFixture
         e.value = static_cast<std::int16_t>(detents);
         event(e);
     }
-    // The commands sent so far whose id is `id`.
+    void knob(int n, int detents)
+    {
+        hal::ControlEvent e;
+        e.control = static_cast<hal::Control>(static_cast<int>(hal::Control::Knob1) + n - 1);
+        e.kind = Kind::Turn;
+        e.value = static_cast<std::int16_t>(detents);
+        event(e);
+    }
     std::vector<gui::UiCommand> sent(std::string_view id) const
     {
         std::vector<gui::UiCommand> out;
@@ -77,111 +81,81 @@ struct NoteFixture
                 out.push_back(c);
         return out;
     }
-    // The x of a tick and the y of a pitch in the roll (its model as the body keeps it: the fitted view).
-    float xOfTick(int tick) const { return gui::PianoRollModel {}.xOfTick(tick); }
 };
 
-// The strip under the roll: its cells at y 416 (kStripTop 380 + 36), 64 tall — their middle is 448.
-constexpr float kCellY = 380.0f + 36.0f + 64.0f / 2;
+// The roll's geometry over the whole body: panel 152 … 532, inner 158 … 526, ruler 22, lane 40, grid 184 … 482,
+// the velocity lane 486 … 526.
+constexpr float kLaneY = 506.0f;  // inside the velocity lane
+constexpr float kGridY = 300.0f;  // inside the pitch grid
 } // namespace
 
-TEST_CASE("snapshot.track_sequence.notes: a note track shows the roll over the trigger strip", "[snapshot][notes]")
+TEST_CASE("snapshot.track_sequence.notes: the roll alone is the screen; a tap never draws or erases", "[snapshot][notes]")
 {
     NoteFixture f;
     const auto img = snapshot::render(f.fx.settle());
     snapshot::writePpm(img, std::string(APP_ARTIFACT_DIR) + "/sequence_notes.ppm");
-    SUCCEED("frame written to artifacts/sequence_notes.ppm");
-}
-
-TEST_CASE("snapshot.track_sequence.notes: the roll is the same on a PLUGIN track (its card's badge says PLUG)",
-          "[snapshot][notes]")
-{
-    // A PLUGIN instrument track (track 5): its SEQUENCE is the roll over the strip, its commands carry its track.
-    NoteFixture f(4);
-    f.fx.shell->state().tracks[4].typeBadge = "PLUG";
-    f.fx.settle();
-    const auto img = snapshot::render(f.fx.settle());
-    snapshot::writePpm(img, std::string(APP_ARTIFACT_DIR) + "/sequence_notes_plugin.ppm");
-    f.tap(gui::StepGrid::kCellX0 + gui::StepGrid::kPitch * 11 + gui::StepGrid::kCellW / 2, kCellY);
-    const auto put = f.sent("seq.stepNote");
-    REQUIRE(put.size() == 1);
-    CHECK(put[0].a == 4);
-    CHECK(put[0].b == 11);
-}
-
-TEST_CASE("snapshot.track_sequence.notes: a strip cell's tap is the step's note; the buttons' row is not the roll",
-          "[snapshot][notes]")
-{
-    NoteFixture f;
-    const auto img0 = snapshot::render(f.fx.settle());
-    // An empty strip cell (step 10, x = 72 + 72·9 + 28) puts the track's NOTE 1 there.
-    f.tap(gui::StepGrid::kCellX0 + gui::StepGrid::kPitch * 9 + gui::StepGrid::kCellW / 2, kCellY);
-    auto put = f.sent("seq.stepNote");
-    REQUIRE(put.size() == 1);
-    CHECK(put[0].a == 2); // the track
-    CHECK(put[0].b == 9); // step 10 (0-based)
-    // A lit cell (step 3: notes at tick 240) takes the step's notes away: the same command.
-    f.tap(gui::StepGrid::kCellX0 + gui::StepGrid::kPitch * 2 + gui::StepGrid::kCellW / 2, kCellY);
-    put = f.sent("seq.stepNote");
-    REQUIRE(put.size() == 2);
-    CHECK(put[1].b == 2);
-    // The QUANTIZE button (y 536–624) opens the roll's menu, never the roll: nothing moves, nothing is noted.
-    f.tap(1204, 580);
-    CHECK(f.sent("seq.stepNote").size() == 2);
-    CHECK(f.sent("seq.noteMove").empty());
-    CHECK(f.sent("seq.quantizeNotes").empty()); // the menu asks first; APPLY sends this
+    // Taps over the roll: on a note (selects it), on the empty field, twice in a row — no note is ever added or
+    // removed (seq.noteAdd / seq.noteRemove are the roll's own dead ends; the strip's seq.stepNote is gone).
+    f.tap(200, kGridY);
+    f.tap(700, kGridY);
+    f.tap(200, kGridY);
+    CHECK(f.sent("seq.noteAdd").empty());
+    CHECK(f.sent("seq.noteRemove").empty());
+    CHECK(f.sent("seq.stepNote").empty());
+    // The buttons' row below the roll still works and never reaches the roll's gestures.
+    f.tap(1204, 580); // QUANTIZE opens the roll's menu
+    CHECK(f.sent("seq.quantizeNotes").empty()); // the menu asks first
     const auto menu = snapshot::render(f.fx.settle());
     snapshot::writePpm(menu, std::string(APP_ARTIFACT_DIR) + "/sequence_notes_quantize.ppm");
-    CHECK(snapshot::render(f.fx.settle()).px != img0.px); // the menu is on screen
-    // BACK closes the menu: we are on SEQUENCE again, nothing noted.
     hal::ControlEvent back;
     back.control = hal::Control::Back;
     back.kind = Kind::Press;
     f.event(back);
     CHECK(f.fx.shell->current().id == "track.sequence");
-    CHECK(f.sent("seq.quantizeNotes").empty());
 }
 
 TEST_CASE("snapshot.track_sequence.notes: the velocity lane opens MOTION; BACK returns to the roll", "[snapshot][notes]")
 {
     NoteFixture f;
-    // The roll's velocity lane is its bottom band (y 336…376 here); a touch down there opens MOTION at once.
-    f.touch(640, 356, gui::touch::kDown);
+    f.touch(640, kLaneY, gui::touch::kDown);
     CHECK(f.fx.shell->current().id == "track.motion");
-    f.touch(640, 356, gui::touch::kUp);
-    // BACK from MOTION returns to the roll it was opened from (the track menu would be its parent otherwise).
+    f.touch(640, kLaneY, gui::touch::kUp);
     hal::ControlEvent back;
     back.control = hal::Control::Back;
     back.kind = Kind::Press;
     f.event(back);
     CHECK(f.fx.shell->current().id == "track.sequence");
-    // Above the lane is the grid: a touch there selects, it does not navigate.
-    f.touch(640, 300, gui::touch::kDown);
+    // The pitch grid: a touch selects, it does not navigate.
+    f.touch(640, kGridY, gui::touch::kDown);
     CHECK(f.fx.shell->current().id == "track.sequence");
-    f.touch(640, 300, gui::touch::kUp);
-    CHECK(f.fx.shell->current().id == "track.sequence");
-    CHECK(f.sent("seq.noteRemove").empty());
+    f.touch(640, kGridY, gui::touch::kUp);
 }
 
-TEST_CASE("snapshot.track_sequence.notes: a tap on a note selects it; the wheel cycles the notes; a drag moves the "
-          "selected note", "[snapshot][notes]")
+TEST_CASE("snapshot.track_sequence.notes: the wheel enters the notes and the NOTE column moves the selected one",
+          "[snapshot][notes]")
 {
     NoteFixture f;
-    // The note at tick 240 (step 3): its bar sits at x ≈ 96 + 1216·(240/1920)… in the grid at y of pitch 64.
-    const gui::PianoRollModel m;
-    (void) m;
-    // Select the first note by tapping near its start (tick 0, pitch 60): the grid's left edge, the row near the top.
-    // The exact pixel depends on the fitted view; the body's selection is what the strip's NOTE column shows, so
-    // drive it through the wheel instead: the wheel with nothing selected enters the notes at the first one.
-    f.wheel(1);
-    // A turn of the NOTE column (TRANSPOSE's place) moves the selected note a semitone: seq.noteMove.
-    hal::ControlEvent turn;
-    turn.control = hal::Control::Knob6;
-    turn.kind = Kind::Turn;
-    turn.value = 2;
-    f.event(turn);
+    f.wheel(1); // enters the notes (nothing selected yet): the first note
+    f.knob(6, 2); // the NOTE column (TRANSPOSE's place): two semitones up
     const auto moved = f.sent("seq.noteMove");
     REQUIRE(moved.size() == 1);
-    CHECK((moved[0].c >> 16) == 62); // 60 + 2 semitones
+    CHECK((moved[0].c >> 16) == 62); // 60 + 2
     CHECK(f.sent("seq.noteRemove").empty()); // the roll never deletes: a tap selects, the wheel cycles
+    CHECK(f.sent("seq.noteAdd").empty());
+}
+
+TEST_CASE("snapshot.track_sequence.notes: the roll is the same screen on a PLUGIN track", "[snapshot][notes]")
+{
+    // A PLUGIN instrument track (track 5): the same roll; its edits carry its track.
+    NoteFixture f(4);
+    f.fx.shell->state().tracks[4].typeBadge = "PLUG";
+    f.fx.settle();
+    const auto img = snapshot::render(f.fx.settle());
+    snapshot::writePpm(img, std::string(APP_ARTIFACT_DIR) + "/sequence_notes_plugin.ppm");
+    f.wheel(1);
+    f.knob(5, 1); // the LENGTH column (SHIFT AREA's place): the selected note a step longer
+    const auto len = f.sent("seq.noteLength");
+    REQUIRE(len.size() == 1);
+    CHECK(len[0].a == 4);
+    CHECK(f.sent("seq.noteMove").empty()); // the SHIFT column would move it in time; this is the LENGTH one
 }

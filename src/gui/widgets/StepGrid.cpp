@@ -2,8 +2,6 @@
 
 #include "gui/theme/Draw.h"
 
-#include <algorithm>
-
 #include <cstdio>
 
 namespace gui
@@ -23,22 +21,7 @@ int StepGrid::stepAt(float x, float y) noexcept
     return n >= 1 && n <= kStepsPerBar ? n : 0;
 }
 
-int StepGrid::stepAtTop(float x, float y, float top, float cellH, float numbers) noexcept
-{
-    const float cellY = top + numbers;
-    if (y < cellY - 8 || y >= cellY + cellH + 8 || x < kCellX0 - 8)
-        return 0;
-    const int n = static_cast<int>((x - kCellX0 + 8) / kPitch) + 1;
-    return n >= 1 && n <= kStepsPerBar ? n : 0;
-}
-
 void StepGrid::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
-{
-    dl.fill(kPanel, ctx.palette.surface1, tk::radiusM);
-    drawAt(dl, ctx, m, kCellY - 48.0f);
-}
-
-void StepGrid::drawAt(DrawList& dl, const UiContext& ctx, const StepGridModel& m, float top, float cellH, float numbers)
 {
     const auto& p = ctx.palette;
     const float cellY = top + numbers;
@@ -52,9 +35,7 @@ void StepGrid::drawAt(DrawList& dl, const UiContext& ctx, const StepGridModel& m
         const auto colour = theme::withOpacity(m.colour, dim);
         const float cx = r.x + r.w / 2;
         const bool boxed = (n - 1) % 4 == 0; // 1, 5, 9, 13 (UID-751)
-        // The numbers as the grid has them: the box 26 above the cells' top, its digit 16 above (a strip whose
-        // numbers band is tighter keeps the same 10 lpx between the box and the digit).
-        const float digitY = cellY - std::min(16.0f, numbers * 0.45f);
+        const float digitY = cellY - 16;
         if (boxed)
             dl.stroke({cx - 14, digitY - 10, 28, 20}, past ? p.text3 : p.text2, 1, tk::radiusXs);
         dl.text(cx, digitY, Align::Centre, TextStyleId::Caption, past ? p.text3 : boxed ? p.text1 : p.text2,

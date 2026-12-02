@@ -91,8 +91,9 @@ public:
     void setErase(int track, bool held) noexcept; // SEQ-046
     // Notes ("as played"): which tracks play them (note1 −1 = not a note track; else the track's NOTE 1, the base
     // the router's semitones are counted from: a SCALE pad's semitones are already its degree from the scale's
-    // root relative to NOTE 1, TrackSettings::scalePadSemitones) and whether a live note holds until its Off (a
-    // GATE / TOGGLE pad or MIDI in) or plays the track's step length at once (ONE SHOT).
+    // root relative to NOTE 1, TrackSettings::scalePadSemitones) and whether a live note is recorded when it ends
+    // (held: the note's length is how long the pad or key was held — every note track, the user's spec). A note
+    // that cannot hold (the REPEAT hits, a full hold table) is written at once with the step's length.
     void setNoteRoot(int scene, int track, int note1) noexcept;
     void setNoteGate(int scene, int track, bool held) noexcept;
 

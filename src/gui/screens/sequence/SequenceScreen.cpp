@@ -50,16 +50,11 @@ namespace tk = ::gui::tokens;
 using Kind = hal::ControlEvent::Kind;
 
 constexpr float kRowY = L::contentBottom - 96; // the button row: 88 tall, 8 above the content bottom (y 536)
-// A note track: the roll fills the body down to the trigger strip, and the strip shows the shown bar's 16 steps
-// (the grid the lamps and the step keys read; it follows the notes) with the StepGrid's own geometry.
-// The body is 152 … 536 (384 lpx) on a note track, the button row (536 … 624) below it: the roll takes 152 … 376
-// (224 lpx: ruler, keys, grid, velocity lane), the trigger strip 380 … 532 (its numbers, cells 64 tall, air below).
-constexpr float kRollBottom = 376.0f;
-constexpr RectF kRollPanel {16, L::contentTop, 1248, kRollBottom - L::contentTop};
-constexpr float kStripTop = 380.0f;                         // the strip's numbers begin (cells at +36)
-constexpr RectF kStripPanel {16, kStripTop, 1248, L::contentBottom - 4 - kStripTop};
-constexpr float kStripCellH = 64.0f;                        // the strip's cells (the grid's are 88)
-constexpr float kStripNumbers = 36.0f;                      // the cells sit this far below the strip's top
+// A note track: the piano roll IS the screen — one view of the pattern, no second sequencer beside it. The roll
+// fills the whole body (152 … 532, the button row at 536); it stays in step with the hardware sequencer through the
+// notes (the grid follows them, model::Pattern::syncNoteSteps), so the step keys' lamps, a trigger's removal and
+// every edit on either side show the same notes.
+constexpr RectF kRollPanel {16, L::contentTop, 1248, L::contentBottom - 100 - L::contentTop};
 constexpr RectF kTriggerType {16, kRowY, 472, 88}, kBar {504, kRowY, 488, 88}, kClear {1008, kRowY, 120, 88},
     kQuantize {1144, kRowY, 120, 88};
 constexpr std::string_view kTypes[] = {"FULL", "HALF", "PARAM"};
@@ -131,9 +126,6 @@ public:
         {
             rollModel(ctx.nowMs);
             PianoRoll::draw(dl, ctx, roll_);
-            // The trigger strip: the shown bar's steps as the grid shows them (a note track's grid follows its notes).
-            dl.fill(kStripPanel, ctx.palette.surface1, tk::radiusM);
-            StepGrid::drawAt(dl, ctx, model(ctx.nowMs), kStripTop, kStripCellH, kStripNumbers);
         }
         else
         {
@@ -198,10 +190,9 @@ public:
             if (view().noteTrack && e.value == touch::kDrag)
             {
                 const float y = touch::y(e);
-                if (rollTouched_ >= 0 || rollZoom_ || rollPanning_)
-                    return rollMove(touch::x(e), y, ctx); // a drag that began in the roll's panel
-                if (y < kRollBottom && y >= kRollPanel.y)
-                    return rollMove(touch::x(e), y, ctx);
+                if (rollTouched_ >= 0 || rollZoom_ || rollPanning_ ||
+                    (y >= kRollPanel.y && y < kRollPanel.y + kRollPanel.h))
+                    return rollMove(touch::x(e), y, ctx); // a drag that began in the roll
             }
             return touchAt(e, ctx);
         }
@@ -591,8 +582,6 @@ private:
         return host_->values().lockOf(kColumnIds[static_cast<std::size_t>(k)], host_->state().trackScope(), firstStep() + n, v);
     }
     void toggleTarget(int n) { targets_ ^= std::uint64_t {1} << (firstStep() + n - 1); }
-    // A note track's strip cell under a canvas point (the strip is below the roll): step 1–16, 0 = none.
-    int stripStepAt(float x, float y) const noexcept { return StepGrid::stepAtTop(x, y, kStripTop, kStripCellH, kStripNumbers); }
     void selectBar(int b)
     {
         if (b >= 1 && b <= barCount())
@@ -690,8 +679,8 @@ private:
     {
         const float x = touch::x(e), y = touch::y(e);
         const bool note = view().noteTrack;
-        if (note && y < kRollBottom && e.value != touch::kDrag)
-            return rollTouch(e, ctx); // the roll's panel: its own gestures (never the strip's)
+        if (note && y >= kRollPanel.y && y < kRollPanel.y + kRollPanel.h && e.value != touch::kDrag)
+            return rollTouch(e, ctx); // the roll's panel: its own gestures
         if (e.value == touch::kUp)
         {
             if (touchStep_ > 0)
@@ -711,15 +700,14 @@ private:
         }
         if (e.value != touch::kDown)
             return false;
-        if (const int n = note ? StepGrid::stepAtTop(x, y, kStripTop, kStripCellH, kStripNumbers) : StepGrid::stepAt(x, y); n > 0)
-        {
-            touchStep_ = n;
-            touchAtMs_ = ctx.nowMs;
-            heldByTouch_ = false;
-            if (note) // a note track: the tap puts the track's NOTE 1 on the step, or takes the step's notes away
-                host_->command({"seq.stepNote", host_->state().selectedTrack - 1, firstStep() + n - 1, 0});
-            return true;
-        }
+        if (! note)
+            if (const int n = StepGrid::stepAt(x, y); n > 0)
+            {
+                touchStep_ = n;
+                touchAtMs_ = ctx.nowMs;
+                heldByTouch_ = false;
+                return true;
+            }
         if (const int seg = segmentAt(kTriggerType, 3, x, y); seg >= 0)
             activate(kType, seg);
         else if (const int third = segmentAt(kLength, 3, x, y); third >= 0)

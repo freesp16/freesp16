@@ -117,7 +117,9 @@ void Engine::installScene(const scene::SceneImage& im) noexcept
         perf_.setRetrig(s, t, tr.retrig.count, tr.retrig.speedIndex);
         sequencer_.setGateSteps(s, t, tr.gateSteps);
         sequencer_.setNoteRoot(s, t, notes::isNoteTrack(tr.type) ? tr.midiNote : -1); // NOTE 1: the router counts from it
-        sequencer_.setNoteGate(s, t, notes::isNoteTrack(tr.type) && tr.triggerMode != model::TriggerMode::OneShot);
+        // Every note track's live note records for as long as it was held (the user's spec: the note's length is
+        // the pressed one, whatever the pads' trigger mode — that mode governs how it sounds, not what is written).
+        sequencer_.setNoteGate(s, t, notes::isNoteTrack(tr.type));
         sequencer_.setTrackOffset(s, t, tr.offset24);
         const core::Scope ts = core::Scope::ofTrack(core::SceneIndex {s}, core::TrackIndex {t});
         outputs_.set(mix::RoutingParam::OutAssign, ts, tr.outAssign);
