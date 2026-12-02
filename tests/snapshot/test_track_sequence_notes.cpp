@@ -93,6 +93,22 @@ TEST_CASE("snapshot.track_sequence.notes: a note track shows the roll over the t
     SUCCEED("frame written to artifacts/sequence_notes.ppm");
 }
 
+TEST_CASE("snapshot.track_sequence.notes: the roll is the same on a PLUGIN track (its card's badge says PLUG)",
+          "[snapshot][notes]")
+{
+    // A PLUGIN instrument track (track 5): its SEQUENCE is the roll over the strip, its commands carry its track.
+    NoteFixture f(4);
+    f.fx.shell->state().tracks[4].typeBadge = "PLUG";
+    f.fx.settle();
+    const auto img = snapshot::render(f.fx.settle());
+    snapshot::writePpm(img, std::string(APP_ARTIFACT_DIR) + "/sequence_notes_plugin.ppm");
+    f.tap(gui::StepGrid::kCellX0 + gui::StepGrid::kPitch * 11 + gui::StepGrid::kCellW / 2, kCellY);
+    const auto put = f.sent("seq.stepNote");
+    REQUIRE(put.size() == 1);
+    CHECK(put[0].a == 4);
+    CHECK(put[0].b == 11);
+}
+
 TEST_CASE("snapshot.track_sequence.notes: a strip cell's tap is the step's note; the buttons' row is not the roll",
           "[snapshot][notes]")
 {
