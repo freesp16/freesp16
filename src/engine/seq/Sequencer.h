@@ -89,10 +89,11 @@ public:
     void setRecordQuantize(model::QuantizeUnit q) noexcept { quantize_ = q; }
     void setPadStartsSequence(bool on) noexcept { padStarts_ = on; }
     void setErase(int track, bool held) noexcept; // SEQ-046
-    // Notes ("as played"): which tracks play them (root −1 = not a note track; else the absolute root note the
-    // pads play from) and whether a live note holds until its Off (a GATE / TOGGLE pad or MIDI in) or plays the
-    // track's step length at once (ONE SHOT).
-    void setNoteRoot(int scene, int track, int root) noexcept;
+    // Notes ("as played"): which tracks play them (note1 −1 = not a note track; else the track's NOTE 1, the base
+    // the router's semitones are counted from: a SCALE pad's semitones are already its degree from the scale's
+    // root relative to NOTE 1, TrackSettings::scalePadSemitones) and whether a live note holds until its Off (a
+    // GATE / TOGGLE pad or MIDI in) or plays the track's step length at once (ONE SHOT).
+    void setNoteRoot(int scene, int track, int note1) noexcept;
     void setNoteGate(int scene, int track, bool held) noexcept;
 
     // Emits the due Offs and every step event whose time ∈ [p0, p1), split at the switch boundary (old pattern
@@ -210,8 +211,8 @@ private:
     std::array<PendingOff, kMaxPendingOffs> offs_ {};
     int numOffs_ = 0;
 
-    // Notes: the tracks' absolute roots (−1 = not a note track) and whether a live note holds until its Off.
-    std::array<std::array<std::int8_t, kTracks>, kScenes> noteRoot_ {};
+    // Notes: the tracks' NOTE 1 (−1 = not a note track) and whether a live note holds until its Off.
+    std::array<std::array<std::int16_t, kTracks>, kScenes> noteRoot_ {};
     std::array<std::array<std::uint8_t, kTracks>, kScenes> noteGate_ {};
     struct HeldNote
     {

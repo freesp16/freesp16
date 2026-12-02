@@ -170,8 +170,15 @@ public:
     bool setTrackLength(int scene, int pattern, int track, int steps);
     // A step key's trigger (SEQ-040): `on` gives a step without a FULL / HALF trigger one of type `entry` (1 full,
     // 2 half, 3 param; an empty cell at velocity 127); off clears a FULL / HALF trigger and keeps the step's locks (a
-    // PARAM step stays one). False: nothing changed.
+    // PARAM step stays one). On a note track (MIDI / AS-1 / PLUGIN) the key works on the notes
+    // and the grid follows them (Pattern::syncNoteSteps): on puts the track's NOTE 1 on the step, off takes the
+    // step's notes away; a HALF / PARAM cell of such a track is edited as a cell. False: nothing changed.
     bool setStepTrigger(int scene, int pattern, int track, int step, bool on, int entry = 1);
+    // The scene's note tracks (model::Scene::noteTrackMask), for the edits that keep a grid in step with its notes.
+    std::uint16_t sceneMask(int scene) const noexcept;
+    bool sceneIsNote(int scene, int track) const noexcept;
+    // A cell's own edit (sample tracks; the PARAM cells of note tracks): the grid without the notes.
+    bool cellEdit(int scene, int pattern, int track, int step, bool on, int entry);
     bool undo();
     bool redo();
     bool undoRecordingPass();

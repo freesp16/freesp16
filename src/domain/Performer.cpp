@@ -1,5 +1,6 @@
 #include "domain/Performer.h"
 
+#include "domain/NoteEdits.h"
 #include "domain/StepEdits.h"
 #include "edit/CommandBus.h"
 #include "edit/Commands.h"
@@ -451,11 +452,15 @@ bool Performer::clearTriggers(int scene, int pattern, int track)
     const auto t = static_cast<std::size_t>(ti);
     const bool anyCell = std::any_of(src.cells[t].begin(), src.cells[t].end(), [](const model::StepCell& c) { return ! c.empty(); });
     const bool anyLock = std::any_of(src.locks.begin(), src.locks.end(), [&](const model::StepLock& l) { return l.track == ti; });
-    if (! anyCell && ! anyLock)
+    const bool notes = sceneIsNote(scene, static_cast<int>(t)) &&
+                       std::any_of(src.notes.begin(), src.notes.end(), [&](const model::Note& n) { return n.track == ti; });
+    if (! anyCell && ! anyLock && ! notes)
         return false;
     auto copy = std::make_unique<model::Pattern>(src);
     copy->cells[t] = {};
     std::erase_if(copy->locks, [&](const model::StepLock& l) { return l.track == ti; });
+    if (notes) // a note track's triggers are its notes: the notes go with the grid
+        std::erase_if(copy->notes, [&](const model::Note& n) { return n.track == ti; });
     bus_.execute(edit::makeExchange("CLEAR TRIGGERS", edit::patternSlot(sceneOf(scene), patternOf(pattern)), std::move(copy)));
     return true;
 }
@@ -469,10 +474,31 @@ bool Performer::setPatternLength(int scene, int pattern, int steps)
     auto copy = std::make_unique<model::Pattern>(src);
     // Longer: the new bars repeat the pattern so far, as the panel's length mode does (SCN-011).
     if (n > src.length && src.length > 0)
+    {
         for (auto& cells : copy->cells)
             for (int s = src.length; s < n; ++s)
                 cells[static_cast<std::size_t>(s)] = cells[static_cast<std::size_t>(s % src.length)];
+        // The notes of the new bars repeat the pattern so far as well (a note track's sound is its notes).
+        const auto noteTracks = sceneMask(scene);
+        const int span = src.length * model::kNoteTicksPerStep, upto = n * model::kNoteTicksPerStep;
+        const auto count = copy->notes.size();
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const auto note = copy->notes[i];
+            if ((noteTracks >> note.track & 1u) == 0)
+                continue;
+            for (int at = note.start + span; at < upto; at += span)
+            {
+                copy->notes.push_back(note);
+                copy->notes.back().start = static_cast<std::uint16_t>(at);
+                copy->notes.back().length = static_cast<std::uint16_t>(
+                    std::min<int>(note.length, std::max(1, upto - at)));
+            }
+        }
+        copy->sanitizeNotes();
+    }
     copy->length = n;
+    copy->syncNoteSteps(sceneMask(scene));
     bus_.execute(edit::makeExchange("PATTERN LENGTH", edit::patternSlot(sceneOf(scene), patternOf(pattern)), std::move(copy)));
     return true;
 }
@@ -481,6 +507,33 @@ bool Performer::setStepTrigger(int scene, int pattern, int track, int step, bool
 {
     if (step < 0 || step >= core::kStepsPerPattern || entry < 1 || entry > 3)
         return false;
+    const auto ti = static_cast<std::size_t>(wrap(track, base::kTracks));
+    const auto& src = patternAt(bus_.project(), scene, pattern);
+    // A note track's step key works on the notes, and the grid follows them (domain::stepNote,
+    // Pattern::syncNoteSteps): the press puts the track's NOTE 1 on a step without notes, the release of a step
+    // with notes takes them away. A HALF / PARAM cell of such a track is the player's own (a PARAM cell carries
+    // locks without a note) and is edited as a cell.
+    const model::StepCell cellNow = src.cells[ti][static_cast<std::size_t>(step)];
+    const bool own = cellNow.trig == model::Trig::Half || cellNow.trig == model::Trig::Param;
+    if (sceneMask(scene) >> ti & 1u)
+    {
+        if (own) // HALF / PARAM: the player's cell, its locks; the grid's own edit
+            return cellEdit(scene, pattern, track, step, on, entry);
+        const int notes = src.notesStartingAt(static_cast<int>(ti), step);
+        if (on && notes == 0 && entry != 3)
+            return domain::stepNote(bus_, {wrap(scene, base::kScenes), wrap(pattern, base::kPatterns), static_cast<int>(ti)}, step);
+        if (! on && notes != 0)
+            return domain::stepNote(bus_, {wrap(scene, base::kScenes), wrap(pattern, base::kPatterns), static_cast<int>(ti)}, step);
+        if (entry == 3)
+            return cellEdit(scene, pattern, track, step, on, entry); // PARAM: the player's cell, with its locks
+        return false;
+    }
+    return cellEdit(scene, pattern, track, step, on, entry);
+}
+
+// A cell's trigger, the grid's own edit (sample tracks; PARAM cells of note tracks).
+bool Performer::cellEdit(int scene, int pattern, int track, int step, bool on, int entry)
+{
     const auto& src = patternAt(bus_.project(), scene, pattern);
     model::StepCell cell = src.cells[static_cast<std::size_t>(wrap(track, core::kTracks))][static_cast<std::size_t>(step)];
     const bool set = cell.trig == model::Trig::Full || cell.trig == model::Trig::Half;
@@ -492,6 +545,18 @@ bool Performer::setStepTrigger(int scene, int pattern, int track, int step, bool
     edit::StepAt at {sceneOf(scene), patternOf(pattern), trackOf(track), step};
     bus_.execute(std::make_unique<edit::SetStepCell>(at, cell, edit::Coalesce::No));
     return true;
+}
+
+// Whether track `t` of the scene is a note track (its grid follows its notes).
+bool Performer::sceneIsNote(int scene, int t) const noexcept
+{
+    return bus_.project().scenes[static_cast<std::size_t>(wrap(scene, base::kScenes))].trackIsNote(t);
+}
+
+// The scene's note tracks (model::Scene::noteTrackMask): the grid of those follows their notes.
+std::uint16_t Performer::sceneMask(int scene) const noexcept
+{
+    return bus_.project().scenes[static_cast<std::size_t>(wrap(scene, base::kScenes))].noteTrackMask();
 }
 
 bool Performer::undo()

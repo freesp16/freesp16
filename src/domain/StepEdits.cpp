@@ -29,7 +29,35 @@ bool inRange(int step, StepRange r) noexcept
 
 void commit(edit::CommandBus& bus, TrackPattern at, model::Pattern next, std::string_view label, edit::Coalesce c)
 {
+    next.syncNoteSteps(bus.project().scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))].noteTrackMask());
     bus.execute(edit::makeSetValue(label, patternValue(at.scene, at.pattern), std::move(next), c));
+}
+
+bool noteTrack(const model::Project& p, TrackPattern at) noexcept
+{
+    return p.scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))].trackIsNote(at.track);
+}
+
+// A note track's notes move with its cells (SHIFT): the notes that start inside the range take the same rotation,
+// keeping their place inside the step (the early start of a note past the grid line moves with it), and wrap by the
+// range's length. Notes of other tracks and outside the range stay.
+void rotateNotes(model::Pattern& p, int track, StepRange r, int detents) noexcept
+{
+    if (r.count < 2)
+        return;
+    const int d = ((detents % r.count) + r.count) % r.count;
+    if (d == 0)
+        return;
+    const auto t = static_cast<std::uint8_t>(track & (base::kTracks - 1));
+    const int lo = r.first * model::kNoteTicksPerStep, span = r.count * model::kNoteTicksPerStep;
+    for (auto& n : p.notes)
+    {
+        if (n.track != t || n.start < lo || n.start >= lo + span)
+            continue;
+        const int inside = n.start - lo;
+        n.start = static_cast<std::uint16_t>(lo + (inside + d * model::kNoteTicksPerStep) % span);
+    }
+    std::sort(p.notes.begin(), p.notes.end(), model::Note::before);
 }
 } // namespace
 
@@ -121,6 +149,8 @@ bool shiftSteps(edit::CommandBus& bus, TrackPattern at, int bar, int detents)
         return false;
     model::Pattern next = now;
     rotateTrack(next, at.track, r, detents);
+    if (noteTrack(bus.project(), at))
+        rotateNotes(next, at.track, r, detents); // a note track: the notes are its sound, they shift with the grid
     if (next == now) // an empty range of cells and locks: nothing to undo
         return false;
     commit(bus, at, std::move(next), "SHIFT", edit::Coalesce::Yes);
@@ -147,6 +177,15 @@ int clearTriggers(edit::CommandBus& bus, TrackPattern at, std::uint64_t steps)
     const auto& now = patternOf(bus.project(), at);
     model::Pattern next = now;
     const int n = clearSteps(next, at.track, steps);
+    if (noteTrack(bus.project(), at))
+    {
+        // A note track: the cleared steps lose their notes too (the grid and the notes are one and the same).
+        const auto t = static_cast<std::uint8_t>(at.track & (base::kTracks - 1));
+        std::erase_if(next.notes, [&](const model::Note& note) {
+            const int s = note.start / model::kNoteTicksPerStep;
+            return note.track == t && s < base::kStepsPerPattern && (steps >> s & 1u) != 0;
+        });
+    }
     if (next == now)
         return 0;
     commit(bus, at, std::move(next), "CLEAR TRIGGERS", edit::Coalesce::No);

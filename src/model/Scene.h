@@ -43,5 +43,12 @@ struct Scene
     std::optional<AfsSettings> afs {}; // none = the project's
     Unknown unknown {};
     friend bool operator== (const Scene&, const Scene&) = default;
+
+    // The tracks whose notes are MIDI-style notes (MIDI, AS-1, PLUGIN; engine::notes::isNoteTrack's rule, kept here
+    // once more so the model and the domain need no engine header): their pattern notes play as written and their
+    // grid follows the notes (Pattern::syncNoteSteps). Bit t = track t.
+    std::uint16_t noteTrackMask() const noexcept;
+    // Whether track `t` is one of those (false past the end).
+    bool trackIsNote(int t) const noexcept;
 };
 } // namespace model

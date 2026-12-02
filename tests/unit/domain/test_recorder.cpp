@@ -211,3 +211,96 @@ TEST_CASE("end to end: REC armed + PLAY, a pad hit is recorded into the current 
     CHECK(bus.undoLabel() == "RECORD");
 }
 
+<<<<<<< HEAD
+=======
+namespace
+{
+engine::EngineEvent recordedNote(int track, int note, int velocity, int start, int length)
+{
+    engine::EngineEvent e;
+    e.kind = engine::EngineEvent::Kind::RecordedNote;
+    e.track = static_cast<std::uint8_t>(track);
+    e.value = static_cast<std::int16_t>(velocity);
+    e.note = static_cast<std::uint8_t>(note);
+    e.noteStart = static_cast<std::uint16_t>(start);
+    e.noteLength = static_cast<std::uint16_t>(length);
+    return e;
+}
+} // namespace
+
+TEST_CASE("a recorded note of a note track brings its step's trigger with it; the grid follows the notes")
+{
+    edit::CommandBus bus;
+    domain::Recorder rec(bus);
+    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {1});
+    bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
+    const auto& pattern = bus.project().scenes[0].patterns[0];
+    // A note 10 ticks into step 4: the cell of step 4 lights with the note's velocity and its offset.
+    CHECK(rec.onEvent(recordedNote(1, 64, 90, 4 * 120 + 10, 240), 0, 0));
+    REQUIRE(pattern.notes.size() == 1);
+    CHECK(pattern.notes[0].note == 64);
+    CHECK(pattern.notes[0].start == 490);
+    CHECK(pattern.cells[1][4].trig == model::Trig::Full);
+    CHECK(pattern.cells[1][4].velocity == 90);
+    CHECK(pattern.cells[1][4].offset == 2); // 10 ticks = 2/24 step
+    // A second note of the same step (a chord): one cell, the top velocity.
+    CHECK(rec.onEvent(recordedNote(1, 67, 120, 4 * 120, 120), 0, 0));
+    REQUIRE(pattern.notes.size() == 2);
+    CHECK(pattern.cells[1][4].velocity == 120);
+    CHECK(pattern.cells[1][4].offset == 0); // the chord's earliest start is on the grid line
+    // Overdub: the same pitch within a 1/32 (60 ticks) of the recorded one replaces it where it stood: still one 64.
+    CHECK(rec.onEvent(recordedNote(1, 64, 100, 4 * 120 + 50, 120), 0, 0));
+    REQUIRE(pattern.notes.size() == 2);
+    CHECK(pattern.cells[1][4].trig == model::Trig::Full); // both notes still start in step 4
+    CHECK(pattern.cells[1][6].trig == model::Trig::Off);
+    // The same pitch a whole step later is a new note: step 6 lights with it.
+    CHECK(rec.onEvent(recordedNote(1, 67, 100, 6 * 120, 120), 0, 0));
+    REQUIRE(pattern.notes.size() == 3); // 64 and 67 in step 4, 67 in step 6
+    CHECK(pattern.cells[1][4].trig == model::Trig::Full);
+    CHECK(pattern.cells[1][6].trig == model::Trig::Full);
+    // Erasing step 4 takes its notes with it (the whole step): the cell goes dark, step 6 keeps its note.
+    auto erase = engine::EngineEvent {};
+    erase.kind = engine::EngineEvent::Kind::ErasedStep;
+    erase.track = 1;
+    erase.step = 4;
+    CHECK(rec.onEvent(erase, 0, 0));
+    CHECK(pattern.cells[1][4].trig == model::Trig::Off);
+    CHECK(pattern.cells[1][6].trig == model::Trig::Full);
+    REQUIRE(pattern.notes.size() == 1);
+    CHECK(pattern.notes[0].note == 67);
+    // The whole pass is one undo step.
+    rec.update(true, false);
+    CHECK(bus.undoLabel() == "RECORD");
+    CHECK(bus.undo());
+    CHECK(pattern.notes.empty());
+    CHECK(pattern.cells[1][4].trig == model::Trig::Off);
+    CHECK(pattern.cells[1][6].trig == model::Trig::Off);
+}
+
+TEST_CASE("a recorded hit of a note track writes no cell of its own: its note does")
+{
+    edit::CommandBus bus;
+    domain::Recorder rec(bus);
+    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {1});
+    bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
+    const auto& pattern = bus.project().scenes[0].patterns[0];
+    // The hit comes first (the engine pushes RecordedHit, then RecordedNote): it writes no cell (false: nothing of
+    // the grid was written), whatever its quantised offset.
+    auto h = hit(1, 7, 100, 6);
+    CHECK_FALSE(rec.onEvent(h, 0, 0));
+    CHECK(pattern.cells[1][7].trig == model::Trig::Off);
+    CHECK(pattern.notes.empty());
+    // A pitched hit (a SCALE pad) writes its NOTE lock only: the step shows the note it played.
+    h.pitched = true;
+    h.semitones = 5;
+    CHECK(rec.onEvent(h, 0, 0));
+    const auto* lock = pattern.lock(7, 1, model::LockSlot::MidiNote);
+    REQUIRE(lock != nullptr);
+    CHECK(lock->value == 65.0);
+    CHECK(pattern.cells[1][7].trig == model::Trig::Off); // still no cell: the note is next
+    // Then its note: the cell follows.
+    CHECK(rec.onEvent(recordedNote(1, 60, 100, 7 * 120 + 12, 120), 0, 0));
+    CHECK(pattern.cells[1][7].trig == model::Trig::Full);
+    CHECK(pattern.cells[1][7].offset == 2); // from the note's own start, not the hit's quantised offset (6)
+}
+>>>>>>> 88adafc5 (A note track's grid follows its notes: one source of truth for MIDI / AS-1 / PLUGIN)

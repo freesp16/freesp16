@@ -60,10 +60,10 @@ void Sequencer::prepare(double sampleRate) noexcept
         h.used = false;
 }
 
-void Sequencer::setNoteRoot(int scene, int track, int root) noexcept
+void Sequencer::setNoteRoot(int scene, int track, int note1) noexcept
 {
     noteRoot_[static_cast<std::size_t>(scene & kSceneMask)][static_cast<std::size_t>(track & kTrackMask)] =
-        static_cast<std::int8_t>(std::clamp(root, -1, 127));
+        static_cast<std::int16_t>(std::clamp(note1, -1, 127));
 }
 
 void Sequencer::setNoteGate(int scene, int track, bool held) noexcept
@@ -571,10 +571,12 @@ void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, b
 
     // The note itself, when this is a note track: exact ticks (the step above is its approximation). A held pad
     // (GATE / TOGGLE) or a MIDI note holds until its Off; a ONE SHOT pad sounds the step's length.
-    const int root = noteRoot_[static_cast<std::size_t>(w.scene)][static_cast<std::size_t>(track)];
-    if (root < 0)
+    const int note1 = noteRoot_[static_cast<std::size_t>(w.scene)][static_cast<std::size_t>(track)];
+    if (note1 < 0)
         return;
-    const int note = key >= 0 ? std::clamp(key, 0, 127) : std::clamp(root + pitch.semitones, 0, 127);
+    // The note as it sounds (MidiOutGen::trackOut): NOTE 1 + the hit's semitones (the pad's key and, in SCALE
+    // mode, its degree); a MIDI note its own key.
+    const int note = key >= 0 ? std::clamp(key, 0, 127) : std::clamp(note1 + pitch.semitones, 0, 127);
     const int startTick = tickAt(pos);
     const auto& gates = noteGate_[static_cast<std::size_t>(w.scene)];
     if (gates[static_cast<std::size_t>(track)] == 0 || origin == EngineEvent::kOriginRepeat)

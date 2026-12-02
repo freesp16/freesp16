@@ -203,6 +203,11 @@ void registerSequence(UiRouter& r, Shared& sh)
         domain::addNote(part->sh.bus(), part->at(c.a), n);
         return true;
     });
+    // A note track's trigger strip: a tap on a step puts the track's NOTE 1 there, or takes the step's notes away
+    // (the same edit as the panel's step key, Performer::setStepTrigger); the grid follows the notes.
+    r.addCommand("seq.stepNote", [part](const gui::UiCommand& c) {
+        return domain::stepNote(part->sh.bus(), part->at(c.a), std::clamp(c.b, 0, base::kStepsPerPattern - 1));
+    });
     r.addCommand("seq.noteRemove", [part](const gui::UiCommand& c) {
         domain::removeNote(part->sh.bus(), part->at(c.a), c.b);
         return true;

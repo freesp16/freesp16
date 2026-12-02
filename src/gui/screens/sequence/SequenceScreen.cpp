@@ -46,12 +46,22 @@ void openQuantize(ScreenHost& host, int track); // QuantizePopup.cpp: the roll's
 namespace
 {
 namespace L = layout;
+namespace tk = ::gui::tokens;
 using Kind = hal::ControlEvent::Kind;
 
 constexpr float kRowY = L::contentBottom - 96; // the button row: 88 tall, 8 above the content bottom (y 536)
-constexpr RectF kTriggerType {16, kRowY, 352, 88}, kLength {384, kRowY, 104, 88}, kBar {504, kRowY, 488, 88},
-    kClear {1008, kRowY, 120, 88}, kQuantize {1144, kRowY, 120, 88};
-enum Control { kType, kLen, kBarRow, kClearBtn, kQuantizeBtn, kControls };
+// A note track: the roll fills the body down to the trigger strip, and the strip shows the shown bar's 16 steps
+// (the grid the lamps and the step keys read; it follows the notes) with the StepGrid's own geometry.
+// The body is 152 … 536 (384 lpx) on a note track, the button row (536 … 624) below it: the roll takes 152 … 376
+// (224 lpx: ruler, keys, grid, velocity lane), the trigger strip 380 … 532 (its numbers, cells 64 tall, air below).
+constexpr float kRollBottom = 376.0f;
+constexpr RectF kRollPanel {16, L::contentTop, 1248, kRollBottom - L::contentTop};
+constexpr float kStripTop = 380.0f;                         // the strip's numbers begin (cells at +36)
+constexpr RectF kStripPanel {16, kStripTop, 1248, L::contentBottom - 4 - kStripTop};
+constexpr float kStripCellH = 64.0f;                        // the strip's cells (the grid's are 88)
+constexpr float kStripNumbers = 36.0f;                      // the cells sit this far below the strip's top
+constexpr RectF kTriggerType {16, kRowY, 472, 88}, kBar {504, kRowY, 488, 88}, kClear {1008, kRowY, 120, 88},
+    kQuantize {1144, kRowY, 120, 88};
 constexpr std::string_view kTypes[] = {"FULL", "HALF", "PARAM"};
 constexpr std::string_view kBars[] = {"BAR1", "BAR2", "BAR3", "BAR4"};
 constexpr std::string_view kColumnIds[3] = {"seq.offset", "seq.retriggerCount", "seq.retriggerSpeed"};
@@ -109,7 +119,7 @@ int segmentAt(RectF r, int count, float x, float y) noexcept
 class SequenceBody final : public Widget, public StripOwner
 {
 public:
-    explicit SequenceBody(const BodyArgs& a) noexcept : host_(a.host) {}
+    explicit SequenceBody(const BodyArgs& a) noexcept : host_(a.host) { roll_.panel = kRollPanel; }
 
     RectF bounds() const noexcept override { return {16, L::contentTop, 1248, L::contentH}; }
 
@@ -121,6 +131,9 @@ public:
         {
             rollModel(ctx.nowMs);
             PianoRoll::draw(dl, ctx, roll_);
+            // The trigger strip: the shown bar's steps as the grid shows them (a note track's grid follows its notes).
+            dl.fill(kStripPanel, ctx.palette.surface1, tk::radiusM);
+            StepGrid::drawAt(dl, ctx, model(ctx.nowMs), kStripTop, kStripCellH, kStripNumbers);
         }
         else
         {
@@ -166,12 +179,13 @@ public:
         }
         if (e.control == sp16::Control::Selector && e.kind == Kind::Turn)
         {
-            if (view().noteTrack && rollSelected_ >= 0 && rollWheel(e.value))
-                return true; // the wheel cycles the tapped pitch row's notes
-            if (editing_) // LENGTH: a step per detent, 1–64
-                stepLength(e.value);
-            else // TRIGGER TYPE → LENGTH → BAR → CLEAR → QUANTIZE
-                focus_ = std::clamp(focus_ + e.value, 0, kControls - 1);
+            if (view().noteTrack)
+            {
+                rollSelected_ = selectedIndex();
+                return rollWheel(e.value); // the wheel cycles the notes (every note is a UI element); it enters
+                                           // them on the first turn when nothing is selected
+            }
+            focus_ = std::clamp(focus_ + e.value, 0, 3); // TRIGGER TYPE → BAR → CLEAR → QUANTIZE
             return true;
         }
         if (e.control == sp16::Control::SelectorPush && e.kind == Kind::Press)
@@ -184,7 +198,9 @@ public:
             if (view().noteTrack && e.value == touch::kDrag)
             {
                 const float y = touch::y(e);
-                if (y >= PianoRollModel::kInner.y && y < PianoRollModel::kPanel.y + PianoRollModel::kPanel.h)
+                if (rollTouched_ >= 0 || rollZoom_ || rollPanning_)
+                    return rollMove(touch::x(e), y, ctx); // a drag that began in the roll's panel
+                if (y < kRollBottom && y >= kRollPanel.y)
                     return rollMove(touch::x(e), y, ctx);
             }
             return touchAt(e, ctx);
@@ -367,6 +383,7 @@ private:
         auto& r = roll_;
         const auto& st = host_->state();
         const auto& v = view();
+        r.panel = kRollPanel; // above the trigger strip
         r.lengthSteps = v.length;
         r.notes = v.notes;
         r.colour = theme::trackColour(padColour(*host_, st.selectedTrack));
@@ -414,23 +431,10 @@ private:
             const bool shortTap = ctx.nowMs - touchMs_ < kLongPressMs;
             if (rollZoom_)
                 rollZoom_ = false;
-            else if (! rollDrag_)
-            {
-                if (rollTouchNote_ >= 0)
-                {
-                    if (shortTap && ! rollHeld_)
-                    {
-                        if (rollSelected_ == rollTouchNote_)
-                            removeSelected(); // the second tap on the selected note removes it
-                        else
-                            selectNote(rollTouchNote_);
-                    }
-                }
-                else if (shortTap && y >= g.y && y < g.y + g.h && x >= g.x)
-                    addNoteAt(x, y);
-            }
-            rollTouchNote_ = -1;
-            rollDrag_ = rollHeld_ = false;
+            else if (! rollDrag_ && ! rollPanning_ && rollTouched_ >= 0)
+                selectNote(rollTouched_); // a tap on a note selects it (never adds, never deletes)
+            rollTouched_ = -1;
+            rollDrag_ = rollHeld_ = rollPanning_ = false;
             return true;
         }
         if (e.value != touch::kDown)
@@ -470,8 +474,17 @@ private:
             roll_.rowH = std::clamp(zoomRowH_ * std::exp(-dy * 0.008f), roll_.fitRowH, PianoRollModel::kMaxRowH);
             return true;
         }
-        if (rollTouchNote_ < 0)
-            return false;
+        if (rollTouched_ < 0)
+        {
+            // The empty field: press and move pans the pitches (the user's spec); a plain tap does nothing.
+            const float dy = y - touchY_;
+            if (dy != 0.0f)
+            {
+                roll_.topNote = std::clamp(roll_.topNote + dy / roll_.rowH, 0.0f, 127.0f);
+                touchY_ = y;
+            }
+            return true;
+        }
         const float dx = x - touchX_, dy = y - touchY_;
         if (! rollDrag_ && std::abs(dx) < 8.0f && std::abs(dy) < 8.0f)
         {
@@ -496,11 +509,6 @@ private:
             }
             touchX_ = x, touchY_ = y;
             return true;
-        }
-        if (dy != 0.0f) // the empty field pans the pitches
-        {
-            roll_.topNote = std::clamp(roll_.topNote + dy / roll_.rowH, 0.0f, 127.0f);
-            touchY_ = y;
         }
         return true;
     }
@@ -583,6 +591,8 @@ private:
         return host_->values().lockOf(kColumnIds[static_cast<std::size_t>(k)], host_->state().trackScope(), firstStep() + n, v);
     }
     void toggleTarget(int n) { targets_ ^= std::uint64_t {1} << (firstStep() + n - 1); }
+    // A note track's strip cell under a canvas point (the strip is below the roll): step 1–16, 0 = none.
+    int stripStepAt(float x, float y) const noexcept { return StepGrid::stepAtTop(x, y, kStripTop, kStripCellH, kStripNumbers); }
     void selectBar(int b)
     {
         if (b >= 1 && b <= barCount())
@@ -679,8 +689,9 @@ private:
     bool touchAt(const hal::ControlEvent& e, UiContext& ctx)
     {
         const float x = touch::x(e), y = touch::y(e);
-        if (view().noteTrack && y >= PianoRollModel::kInner.y && e.value != touch::kDrag)
-            return rollTouch(e, ctx);
+        const bool note = view().noteTrack;
+        if (note && y < kRollBottom && e.value != touch::kDrag)
+            return rollTouch(e, ctx); // the roll's panel: its own gestures (never the strip's)
         if (e.value == touch::kUp)
         {
             if (touchStep_ > 0)
@@ -700,11 +711,13 @@ private:
         }
         if (e.value != touch::kDown)
             return false;
-        if (const int n = StepGrid::stepAt(x, y); n > 0)
+        if (const int n = note ? StepGrid::stepAtTop(x, y, kStripTop, kStripCellH, kStripNumbers) : StepGrid::stepAt(x, y); n > 0)
         {
             touchStep_ = n;
             touchAtMs_ = ctx.nowMs;
             heldByTouch_ = false;
+            if (note) // a note track: the tap puts the track's NOTE 1 on the step, or takes the step's notes away
+                host_->command({"seq.stepNote", host_->state().selectedTrack - 1, firstStep() + n - 1, 0});
             return true;
         }
         if (const int seg = segmentAt(kTriggerType, 3, x, y); seg >= 0)
@@ -751,9 +764,11 @@ private:
     int rollTouchTick_ = -1;   // its start when the touch began
     float touchX_ = 0, touchY_ = 0;
     double touchMs_ = 0;
-    bool rollDrag_ = false, rollHeld_ = false, rollZoom_ = false;
-    int rowFirst_ = -1, rowCount_ = 0; // the wheel cycles the tapped pitch row's notes
-    int rollSelected_ = -1; // the roll's selected note (an index into the view's notes)
+    bool rollDrag_ = false, rollHeld_ = false, rollZoom_ = false, rollPanning_ = false;
+    std::uint8_t selNote_ = 60; // the selection's identity: pitch + start (stable across re-sorts)
+    int selStart_ = 0;
+    bool selValid_ = false;
+    mutable int rollSelected_ = -1; // the selected note's index as of the last frame (resolved from the identity)
     bool rollZoomed_ = false; // the pitch zoom touched (the default view stays fitted until it does)
     float zoomRowH_ = 0;
     mutable int bar_ = 1;

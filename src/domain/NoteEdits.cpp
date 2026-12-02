@@ -23,8 +23,11 @@ model::Pattern withNotes(edit::CommandBus& bus, TrackPattern at)
     return patternOf(bus.project(), at);
 }
 
+// Every notes' edit goes out through here: the grid of the scene's note tracks follows the notes first
+// (model::Pattern::syncNoteSteps), so a step lights exactly while a note starts in it and nowhere else.
 void commit(edit::CommandBus& bus, TrackPattern at, model::Pattern next, std::string_view label, edit::Coalesce c)
 {
+    next.syncNoteSteps(bus.project().scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))].noteTrackMask());
     bus.execute(edit::makeSetValue(label, patternValue(at.scene, at.pattern), std::move(next), c));
 }
 
@@ -232,5 +235,43 @@ int clearNotes(edit::CommandBus& bus, TrackPattern at)
     if (n != 0)
         commit(bus, at, std::move(p), "CLEAR", edit::Coalesce::No);
     return n;
+}
+
+int noteOneOf(const model::Project& project, int scene, int track) noexcept
+{
+    const auto& sc = project.scenes[static_cast<std::size_t>(((scene % base::kScenes) + base::kScenes) % base::kScenes)];
+    if (! sc.trackIsNote(track))
+        return 60;
+    return std::clamp(sc.tracks[static_cast<std::size_t>(track & (base::kTracks - 1))].midi.notes[0], 0, 127);
+}
+
+bool stepNote(edit::CommandBus& bus, TrackPattern at, int step, int note, int velocity)
+{
+    if (step < 0 || step >= base::kStepsPerPattern)
+        return false;
+    const auto& project = bus.project();
+    const auto& sc = project.scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))];
+    if (! sc.trackIsNote(at.track))
+        return false;
+    const auto ti = static_cast<std::uint8_t>(at.track & (base::kTracks - 1));
+    auto p = withNotes(bus, at);
+    const int start = step * model::kNoteTicksPerStep;
+    const auto before = p.notes.size();
+    std::erase_if(p.notes, [&](const model::Note& n) {
+        return n.track == ti && n.start >= start && n.start < start + model::kNoteTicksPerStep;
+    });
+    if (p.notes.size() == before) // nothing to take away: the step gets its note
+    {
+        const int pitch = note >= 0 ? note : noteOneOf(project, at.scene, at.track);
+        insertNote(p, model::Note {ti, static_cast<std::uint8_t>(std::clamp(pitch, 0, 127)),
+                                   static_cast<std::uint8_t>(std::clamp(velocity, 1, 127)),
+                                   static_cast<std::uint16_t>(start), model::kNoteTicksPerStep});
+        // A HALF / PARAM cell of the step is the player's own: the note joins it, the cell stays until the sync.
+        auto& cell = p.cells[static_cast<std::size_t>(ti)][static_cast<std::size_t>(step)];
+        if (cell.trig == model::Trig::Half || cell.trig == model::Trig::Param)
+            cell = model::StepCell {}; // the note is the step's sound now: a FULL cell follows from it
+    }
+    commit(bus, at, std::move(p), "NOTE", edit::Coalesce::No);
+    return true;
 }
 } // namespace domain

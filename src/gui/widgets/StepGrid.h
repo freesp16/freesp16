@@ -73,6 +73,13 @@ public:
             draw(dl, ctx, *model_);
     }
     static void draw(DrawList&, const UiContext&, const StepGridModel&);
+    // The same bar of cells moved to `top` (a note track's SEQUENCE: the strip under its piano roll): cells at
+    // y = top + 48, their numbers 16 above; the panel is the caller's to draw. x as ever.
+    static void drawAt(DrawList&, const UiContext&, const StepGridModel&, float top, float cellH = kCellH,
+                       float numbers = 48.0f);
+    // Step 1–16 of a strip drawn with drawAt(top, cellH, numbers) under a canvas point (the cell plus its 8 lpx
+    // gutters), 0 = none.
+    static int stepAtTop(float x, float y, float top, float cellH = kCellH, float numbers = 48.0f) noexcept;
 
 private:
     const StepGridModel* model_;

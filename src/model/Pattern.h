@@ -94,5 +94,11 @@ struct Pattern
     // Restores the notes' invariants in place (after a load or a bulk edit): drop out-of-range, clip lengths,
     // sort by (start, track, note), drop duplicates.
     void sanitizeNotes();
+    // The notes of track `t` that start inside step `s` (0-based).
+    int notesStartingAt(int track, int step) const noexcept;
+    // A note track's grid follows its notes (bit t of `noteTracks` = track t is a note track): every step that
+    // starts a note of the track holds a FULL cell (the notes' top velocity, their earliest start as its offset),
+    // a FULL cell of a step that starts none is cleared. HALF and PARAM cells are left alone.
+    void syncNoteSteps(std::uint16_t noteTracks) noexcept;
 };
 } // namespace model

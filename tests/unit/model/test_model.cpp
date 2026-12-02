@@ -77,3 +77,56 @@ TEST_CASE("model: pattern notes stay sorted, unique and inside the pattern", "[m
     p.sanitizeNotes();
     CHECK(p.notes == before);
 }
+
+TEST_CASE("model: a note track's grid follows its notes (syncNoteSteps)", "[model][notes]")
+{
+    model::Pattern p;
+    p.length = 16;
+    // Track 2 is a note track, track 5 a sample track with notes of its own (left alone by the sync).
+    p.notes = {{2, 60, 100, 0, 120},     // step 0
+               {2, 64, 90, 240, 120},    // step 2
+               {2, 67, 127, 250, 120},   // step 2 too: a chord; the cell takes the top velocity and the earliest start
+               {5, 48, 80, 0, 120}};
+    p.sanitizeNotes();
+    p.cells[2][4].trig = model::Trig::Full;   // a FULL cell where no note starts: it goes dark
+    p.cells[2][6].trig = model::Trig::Half;   // the player's own HALF / PARAM cells stay
+    p.cells[2][7].trig = model::Trig::Param;
+    p.cells[5][0].trig = model::Trig::Full;   // a sample track: not touched (not in the mask)
+    p.syncNoteSteps(1u << 2);
+    CHECK(p.cells[2][0].trig == model::Trig::Full);
+    CHECK(p.cells[2][0].velocity == 100);
+    CHECK(p.cells[2][0].offset == 0);
+    CHECK(p.cells[2][2].trig == model::Trig::Full);
+    CHECK(p.cells[2][2].velocity == 127); // the chord's top
+    CHECK(p.cells[2][2].offset == 0);     // its earliest start (240) is on the grid line
+    CHECK(p.cells[2][4].trig == model::Trig::Off);
+    CHECK(p.cells[2][6].trig == model::Trig::Half);
+    CHECK(p.cells[2][7].trig == model::Trig::Param);
+    CHECK(p.cells[5][0].trig == model::Trig::Full);
+    CHECK(p.notesStartingAt(2, 2) == 2);
+    CHECK(p.notesStartingAt(2, 1) == 0);
+    CHECK(p.notesStartingAt(5, 0) == 1);
+    // A note between the grid lines carries its place into the cell's offset (1/24 step units).
+    p.notes.push_back({2, 55, 80, 480 + 10, 120}); // step 4, 10 ticks late
+    p.sanitizeNotes();
+    p.syncNoteSteps(1u << 2);
+    CHECK(p.cells[2][4].trig == model::Trig::Full);
+    CHECK(p.cells[2][4].offset == 2); // 10 ticks = 2 / 24 step
+    // Idempotent: a second sync changes nothing.
+    const auto cells = p.cells;
+    p.syncNoteSteps(1u << 2);
+    CHECK(p.cells == cells);
+}
+
+TEST_CASE("model: the scene's note-track mask", "[model]")
+{
+    auto s = model::Scene {};
+    s.tracks[0].type = model::TrackType::Midi;
+    s.tracks[3].type = model::TrackType::Plugin;
+    s.tracks[15].type = model::TrackType::As1;
+    CHECK(s.noteTrackMask() == ((1u << 0) | (1u << 3) | (1u << 15)));
+    CHECK(s.trackIsNote(3));
+    CHECK_FALSE(s.trackIsNote(1));
+    CHECK_FALSE(s.trackIsNote(-1));
+    CHECK_FALSE(s.trackIsNote(16));
+}

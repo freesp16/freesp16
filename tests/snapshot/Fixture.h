@@ -107,6 +107,7 @@ struct ShellFixture
     gui::DrawList dl;
     double now = 10000;
     std::vector<std::string> log;
+    std::vector<gui::UiCommand> commands; // what the screens sent since the fixture was made
     std::map<std::string, const void*, std::less<>> views; // demo view structs by name (the screens' fixtures)
 
     ShellFixture()
@@ -123,6 +124,12 @@ struct ShellFixture
         cfg.views = [this](std::string_view n) -> const void* {
             const auto it = views.find(n);
             return it == views.end() ? nullptr : it->second;
+        };
+        // The commands the screens send are kept for the test. None is handled: a screen that tries a command
+        // first and falls back to its ParamSource (PitchRange's ribbon.pitchRange) still takes its fallback.
+        cfg.commands = [this](const gui::UiCommand& c) {
+            commands.push_back(c);
+            return false;
         };
         shell = std::make_unique<gui::Shell>(std::move(cfg));
         homeTracks(shell->state());

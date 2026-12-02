@@ -630,3 +630,36 @@ TEST_CASE("seq.notes: a pad on a note track records its exact note; a GATE pad's
     const int length = static_cast<int>(rec[0].noteLength);
     CHECK(length >= 200); // about half a step held (240 ticks), clearly more than a ONE SHOT's 120
 }
+
+TEST_CASE("seq.notes: a recorded note is the one that sounds: NOTE 1 + the hit's semitones (a SCALE pad's degree)",
+          "[seq][notes][record]")
+{
+    Rig r;
+    r.setPattern(0, 0, pattern(16, 0, {}));
+    // NOTE 1 = 62 (Engine::installScene passes the track's NOTE 1, not the scale's root): the router's semitones
+    // of a SCALE pad are already its degree from the root, counted from NOTE 1 (scalePadSemitones).
+    r.seq.setNoteRoot(0, 0, 62);
+    r.seq.setNoteGate(0, 0, false);
+    r.seq.setRecordArmed(true);
+    r.seq.setRecordQuantize(model::QuantizeUnit::Step);
+    r.router.setTrackParam(0, 0, engine::notes::TrackField::Type, static_cast<float>(engine::notes::TrackType::Midi));
+    r.router.setTrackParam(0, 0, engine::notes::TrackField::MidiNote1, 62.0f);
+    r.router.setTrackParam(0, 0, engine::notes::TrackField::MidiScaleType, 0.0f); // chromatic
+    r.router.setPadMode(engine::notes::PadMode::Scale);
+    r.clock.play();
+    r.runUntilPpq(0.1);
+    // Pad 5 in SCALE mode on a chromatic scale from root C4 (60): the note that sounds is the scale's 5th pad =
+    // 60 + 5 = 65, whatever NOTE 1 is (62 here). The recorded note is that one.
+    const engine::notes::LiveNote press {.pad = 5, .track = 0, .velocity = 100};
+    r.step({press});
+    r.runUntilPpq(0.4);
+    const auto rec = r.events.of(EngineEvent::Kind::RecordedNote);
+    REQUIRE(rec.size() == 1);
+    CHECK(rec[0].note == 65); // the note that sounded: not NOTE 1 + the degree (67), nor the scale root twice
+    // What the router played agrees with it: the pad's semitones are counted from NOTE 1 (62 + 3 = 65).
+    bool heard = false;
+    for (const auto& h : r.hits)
+        heard = heard || (h.e.kind == NoteKind::On && h.e.source == engine::notes::NoteSource::Pad &&
+                          62 + h.e.semitones == 65);
+    CHECK(heard);
+}

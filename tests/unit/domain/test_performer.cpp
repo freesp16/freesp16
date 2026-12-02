@@ -304,3 +304,66 @@ TEST_CASE("a switch queued elsewhere (SCENE MANAGER, MIDI) is adopted as pending
     r.perf.observeQueued(0, 5);
     CHECK(r.perf.pendingPattern() == 7);
 }
+
+TEST_CASE("a note track's step key works on the notes, and its grid follows them")
+{
+    Rig r;
+    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {3});
+    r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
+    r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::MidiNote, scope, 62.0)); // NOTE 1 = D4
+    const auto& notes = r.bus.project().scenes[0].patterns[0].notes;
+    // The press puts NOTE 1 on the step; the step's cell lights by itself.
+    CHECK(r.perf.setStepTrigger(0, 0, 3, 4, true));
+    REQUIRE(notes.size() == 1);
+    CHECK(notes[0].note == 62);
+    CHECK(notes[0].start == 4 * model::kNoteTicksPerStep);
+    CHECK(notes[0].length == model::kNoteTicksPerStep);
+    CHECK(r.perf.stepTrig(0, 0, 3, 4) == 1);
+    CHECK(r.perf.patternContent(0) == 1u);
+    CHECK_FALSE(r.perf.setStepTrigger(0, 0, 3, 4, true)); // a note is there already: no edit
+    // The release takes the step's notes away; the cell goes dark by itself.
+    CHECK(r.perf.setStepTrigger(0, 0, 3, 4, false));
+    CHECK(notes.empty());
+    CHECK(r.perf.stepTrig(0, 0, 3, 4) == 0);
+    CHECK(r.perf.patternContent(0) == 0u);
+    // Undo brings the note (and its cell) back as one step.
+    CHECK(r.perf.undo());
+    REQUIRE(notes.size() == 1);
+    CHECK(r.perf.stepTrig(0, 0, 3, 4) == 1);
+    // A PARAM cell of the track is the player's own: a lock carrier without a note.
+    CHECK(r.perf.setStepTrigger(0, 0, 3, 9, true, 3));
+    CHECK(r.perf.stepTrig(0, 0, 3, 9) == 3);
+    CHECK(notes.size() == 1);
+    CHECK_FALSE(r.perf.setStepTrigger(0, 0, 3, 9, false)); // a PARAM step stays one
+}
+
+TEST_CASE("a note track's PATTERN + pad clear takes its notes with its grid; the length repeats the notes")
+{
+    Rig r;
+    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {3});
+    r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 4.0)); // PLUGIN
+    // The track's notes, as a recording leaves them (one command through the bus, so the test can undo past it).
+    {
+        auto p = std::make_unique<model::Pattern>(r.bus.project().scenes[0].patterns[0]);
+        p->notes = {{3, 60, 100, 4 * model::kNoteTicksPerStep, 120}, {3, 64, 100, 4 * model::kNoteTicksPerStep + 30, 60}};
+        p->sanitizeNotes();
+        p->syncNoteSteps(1u << 3);
+        r.bus.execute(edit::makeExchange("NOTE", edit::patternSlot(base::SceneIndex {0}, base::PatternIndex {0}), std::move(p)));
+    }
+    REQUIRE(r.bus.project().scenes[0].patterns[0].notes.size() == 2);
+    CHECK(r.perf.stepTrig(0, 0, 3, 4) == 1);
+    // Longer: the notes repeat into the second bar like the cells do.
+    CHECK(r.perf.setPatternLength(0, 0, 32));
+    const auto& p = r.bus.project().scenes[0].patterns[0];
+    REQUIRE(p.notes.size() == 4);
+    CHECK(p.notes[2].start == 16 * model::kNoteTicksPerStep + 4 * model::kNoteTicksPerStep);
+    CHECK(p.notes[3].start == 16 * model::kNoteTicksPerStep + 4 * model::kNoteTicksPerStep + 30);
+    CHECK(r.perf.stepTrig(0, 0, 3, 16 + 4) == 1);
+    // Clear: the notes and the cells go together.
+    CHECK(r.perf.clearTriggers(0, 0, 3));
+    CHECK(p.notes.empty());
+    CHECK(r.perf.stepTrig(0, 0, 3, 4) == 0);
+    CHECK_FALSE(r.perf.clearTriggers(0, 0, 3));
+    CHECK(r.perf.undo());
+    REQUIRE(r.bus.project().scenes[0].patterns[0].notes.size() == 4);
+}

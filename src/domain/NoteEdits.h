@@ -43,4 +43,11 @@ bool setNoteVelocity(edit::CommandBus&, TrackPattern, int index, int velocity,
 int quantizeNotes(edit::CommandBus&, TrackPattern, int gridTicks, int swingPercent);
 int clearNotesOfSteps(edit::CommandBus&, TrackPattern, std::uint64_t steps);
 int clearNotes(edit::CommandBus&, TrackPattern);
+
+// A note track's step key (the panel's, a tap on the SEQUENCE strip): a step without notes gets a note on it (the
+// track's NOTE 1 unless `note` ≥ 0), a step with notes loses them; the grid follows (Pattern::syncNoteSteps). False:
+// nothing changed.
+bool stepNote(edit::CommandBus& bus, TrackPattern at, int step, int note = -1, int velocity = 100);
+// The track's NOTE 1 (MIDI / AS-1 / PLUGIN: midi.notes[0]; else 60), what a step key puts on an empty step.
+int noteOneOf(const model::Project& project, int scene, int track) noexcept;
 } // namespace domain

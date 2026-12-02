@@ -1,8 +1,8 @@
 // PianoRoll (v1 ui/widgets/PianoRoll, ported to the v2 canvas and the v2 theme): the SEQUENCE screen's piano roll of
 // a note track — the whole pattern always in view, zoom and pan on the pitch axis only.
 //
-//   panel {16, 152, 1248, 336}; the roll inside {32, 158, 1216, 324}: ruler + keys + grid + velocity lane
-//   (rulerH = 22, laneH = 56, grid ≈ 240 lpx tall, keys 64 wide), like v1.
+//   panel {16, 152, 1248, 208} (the SEQUENCE body above its trigger strip): ruler + keys + grid + velocity lane
+//   (rulerH = 22, laneH = 40, keys 64 wide); the whole pattern always in view.
 //
 // Interaction (the user's spec, implemented by the SEQUENCE body; the widget exposes the geometry):
 //   drag in the note field        pan the pitches (topNote += dy / rowH)
@@ -44,23 +44,23 @@ struct PianoRollModel
     float rowH = 11.0f;     // a row's height in lpx (the default view: 22 rows)
     float fitRowH = 8.0f;   // the fitted height (the host computes it from the notes' range)
     int selected = -1;      // index into notes, −1 = none (the selection ring + the bottom row)
-    // The note field's horizontal split for hit tests (the keys' strip on the left).
-    static constexpr RectF kPanel {16, 152, 1248, 336};
-    static constexpr float kRulerH = 22, kGap = 4, kLaneH = 56, kKeyW = 64;
-    static constexpr RectF kInner {32, 158, 1216, 324};
+    // The panel on the canvas: the roll takes the upper part of the SEQUENCE body (y contentTop … −120, where the
+    // button row begins); below it the host draws the track's step triggers (SequenceScreen's trigger strip).
+    RectF panel {16, 152, 1248, 208};
+    static constexpr float kRulerH = 22, kGap = 4, kLaneH = 40, kKeyW = 64;
     static constexpr float kMaxRowH = 28.0f; // the zoom-in limit: one semitone = 28 lpx
-
+    RectF inner() const noexcept { return {panel.x + 16, panel.y + 6, panel.w - 32, panel.h - 12}; }
     RectF gridRect() const noexcept
     {
-        return {kInner.x + kKeyW, kInner.y + kRulerH + kGap, kInner.w - kKeyW,
-                kInner.h - kRulerH - kLaneH - 2 * kGap};
+        const auto in = inner();
+        return {in.x + kKeyW, in.y + kRulerH + kGap, in.w - kKeyW, in.h - kRulerH - kLaneH - 2 * kGap};
     }
     RectF laneRect() const noexcept
     {
         const auto g = gridRect();
         return {g.x, g.y + g.h + kGap, g.w, kLaneH};
     }
-    RectF keysRect() const noexcept { return {kInner.x, gridRect().y, kKeyW, gridRect().h}; }
+    RectF keysRect() const noexcept { return {inner().x, gridRect().y, kKeyW, gridRect().h}; }
     float noteY(float note) const noexcept { return gridRect().y + (topNote - note) * rowH; }
     float xOfTick(int tick) const noexcept
     {
@@ -94,7 +94,7 @@ class PianoRoll final : public Widget
 {
 public:
     explicit PianoRoll(const PianoRollModel* model = nullptr) noexcept : model_(model) {}
-    RectF bounds() const noexcept override { return PianoRollModel::kPanel; }
+    RectF bounds() const noexcept override { return model_ != nullptr ? model_->panel : RectF {16, 152, 1248, 208}; }
     void build(DrawList& dl, const UiContext& ctx) const override
     {
         if (model_ != nullptr)

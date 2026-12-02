@@ -1,10 +1,13 @@
 // domain/StepEdits: SHIFT rotates one track's cells inside its area with the locks travelling, consecutive detents are
 // one undo step; CLEAR TRIGGERS drops cells and their locks; QUANTIZE zeroes offsets (cell and lock); STEP entry
 // toggles. Every edit undoes to the exact pattern.
+#include "domain/NoteEdits.h"
 #include "domain/StepEdits.h"
 #include "domain/Performer.h"
 
 #include "edit/CommandBus.h"
+#include "edit/Commands.h"
+#include "params/Params.h"
 #include "model/Project.h"
 
 #include <catch_amalgamated.hpp>
@@ -128,6 +131,7 @@ TEST_CASE("domain: MOTION clears a step's lock, a lane, or every lane of the tra
     CHECK(bus.project().scenes[1].patterns[2] == before);
 }
 
+<<<<<<< HEAD
 TEST_CASE("TRACK LENGTH: 1–64 per track, the pattern's length follows the pattern, undoable, non-destructive")
 {
     edit::CommandBus bus;
@@ -146,4 +150,82 @@ TEST_CASE("TRACK LENGTH: 1–64 per track, the pattern's length follows the patt
     CHECK(bus.undo()); // a run of TRACK LENGTH edits (the rotary's detents) is one undo step
     CHECK(bus.project().scenes[0].patterns[0].trackLength[4] == 0);
     CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == 16);
+=======
+namespace
+{
+// A note track (MIDI) at scene 1, track 5, with notes on steps 0, 4 (two, a chord) and 6.
+void makeNoteTrack(edit::CommandBus& bus)
+{
+    const auto scope = base::Scope::ofTrack(base::SceneIndex {1}, base::TrackIndex {5});
+    bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0));
+    auto& p = pat(bus);
+    p.length = 16;
+    p.notes = {{5, 60, 100, 0, 120}, {5, 64, 90, 4 * 120 + 15, 120}, {5, 67, 110, 4 * 120, 60}, {5, 62, 100, 6 * 120, 120}};
+    p.sanitizeNotes();
+    p.syncNoteSteps(1u << 5);
+}
+} // namespace
+
+TEST_CASE("domain: a note track's SHIFT moves its notes with its cells, its CLEAR takes them too", "[domain][notes]")
+{
+    edit::CommandBus bus;
+    makeNoteTrack(bus);
+    CHECK(pat(bus).cells[5][0].trig == model::Trig::Full);
+    CHECK(pat(bus).cells[5][4].trig == model::Trig::Full);
+    // SHIFT inside bar 1 by one step: the notes rotate with the grid, keeping their place inside the step.
+    CHECK(domain::shiftSteps(bus, kAt, 0, 1));
+    const auto& notes = pat(bus).notes;
+    REQUIRE(notes.size() == 4);
+    CHECK(notes[0].start == 1 * 120);                 // 60 from step 0 → step 1
+    CHECK(notes[1].start == 5 * 120);                 // 67 from step 4 → step 5 (on the line)
+    CHECK(notes[2].start == 5 * 120 + 15);            // 64 from step 4 (+15) → step 5 (+15)
+    CHECK(notes[3].start == 7 * 120);                 // 62 from step 6 → step 7
+    CHECK(pat(bus).cells[5][0].trig == model::Trig::Off);
+    CHECK(pat(bus).cells[5][1].trig == model::Trig::Full);
+    CHECK(pat(bus).cells[5][5].trig == model::Trig::Full);
+    CHECK(pat(bus).cells[5][5].offset == 0);          // the chord's earliest start (67) is on the line
+    CHECK(pat(bus).cells[5][7].trig == model::Trig::Full);
+    CHECK(bus.undo());
+    REQUIRE(pat(bus).notes.size() == 4);
+    CHECK(pat(bus).notes[0].start == 0);
+    CHECK(pat(bus).cells[5][4].trig == model::Trig::Full);
+    // CLEAR TRIGGERS of the steps 4…7: the notes there go with the cells, the others stay.
+    CHECK(domain::clearTriggers(bus, kAt, 0xF0) == 2);
+    REQUIRE(pat(bus).notes.size() == 1);
+    CHECK(pat(bus).notes[0].start == 0);
+    CHECK(pat(bus).cells[5][4].trig == model::Trig::Off);
+    CHECK(pat(bus).cells[5][6].trig == model::Trig::Off);
+    CHECK(pat(bus).cells[5][0].trig == model::Trig::Full);
+    CHECK(bus.undo());
+    REQUIRE(pat(bus).notes.size() == 4);
+}
+
+TEST_CASE("domain: a note track's step key (stepNote) puts NOTE 1 on an empty step and takes a full one's notes",
+          "[domain][notes]")
+{
+    edit::CommandBus bus;
+    makeNoteTrack(bus);
+    const auto scope = base::Scope::ofTrack(base::SceneIndex {1}, base::TrackIndex {5});
+    bus.execute(std::make_unique<edit::SetParam>(params::ParamId::MidiNote, scope, 55.0)); // NOTE 1 = G3
+    CHECK(domain::noteOneOf(bus.project(), 1, 5) == 55);
+    CHECK(domain::noteOneOf(bus.project(), 1, 4) == 60); // a sample track: the default
+    // An empty step gets NOTE 1.
+    CHECK(domain::stepNote(bus, kAt, 9));
+    REQUIRE(pat(bus).notes.size() == 5);
+    CHECK(pat(bus).notes.back().note == 55);
+    CHECK(pat(bus).notes.back().start == 9 * 120);
+    CHECK(pat(bus).cells[5][9].trig == model::Trig::Full);
+    // A step with notes loses them all (the chord of step 4).
+    CHECK(domain::stepNote(bus, kAt, 4));
+    REQUIRE(pat(bus).notes.size() == 3);
+    CHECK(pat(bus).cells[5][4].trig == model::Trig::Off);
+    CHECK(pat(bus).cells[5][6].trig == model::Trig::Full);
+    CHECK(bus.undo());
+    REQUIRE(pat(bus).notes.size() == 5);
+    // A PARAM cell of a note track is the player's own: the note joins it and the cell becomes the note's FULL cell.
+    pat(bus).cells[5][12].trig = model::Trig::Param;
+    CHECK(domain::stepNote(bus, kAt, 12));
+    CHECK(pat(bus).cells[5][12].trig == model::Trig::Full);
+    CHECK_FALSE(domain::stepNote(bus, kAt, base::kStepsPerPattern));
+>>>>>>> 88adafc5 (A note track's grid follows its notes: one source of truth for MIDI / AS-1 / PLUGIN)
 }

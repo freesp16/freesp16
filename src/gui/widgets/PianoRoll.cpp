@@ -14,6 +14,7 @@
 
 namespace gui
 {
+namespace tk = ::gui::tokens;
 namespace
 {
 constexpr bool isBlack(int note) noexcept
@@ -94,9 +95,11 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
     const auto g = m.gridRect();
     const auto lane = m.laneRect();
     const auto keys = m.keysRect();
+    const auto in = m.inner();
     const float span = static_cast<float>(std::max(1, m.lengthSteps)) * 120.0f;
     const float tickW = g.w / span;
 
+    dl.fill(m.panel, p.surface1, tk::radiusM);
     // The grid: surface2, the black keys' rows darkened, the pitch lines.
     dl.fill(g, p.surface2);
     const int bottom = static_cast<int>(std::floor(m.topNote - g.h / m.rowH));
@@ -197,10 +200,10 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
         {
             char label[12];
             const int n = std::snprintf(label, sizeof label, "%d.%d", b / 4 + 1, b % 4 + 1);
-            dl.text(x + 6.0f, m.kInner.y + m.kRulerH * 0.4f, Align::Left, TextStyleId::Caption,
+            dl.text(x + 6.0f, in.y + m.kRulerH * 0.4f, Align::Left, TextStyleId::Caption,
                     b % 4 == 0 ? p.text2 : p.text3, std::string_view(label, static_cast<std::size_t>(std::max(0, n))));
         }
-        dl.fill({x - 0.5f, m.kInner.y + m.kRulerH - (b % 4 == 0 ? 8.0f : 4.0f), 1, b % 4 == 0 ? 8.0f : 4.0f},
+        dl.fill({x - 0.5f, in.y + m.kRulerH - (b % 4 == 0 ? 8.0f : 4.0f), 1, b % 4 == 0 ? 8.0f : 4.0f},
                 b % 4 == 0 ? p.borderStrong : p.border);
     }
 
@@ -208,7 +211,7 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
     if (m.playFraction >= 0.0f)
     {
         const float x = g.x + g.w * m.playFraction;
-        dl.fill({x - 1.0f, m.kInner.y, 2.0f, lane.y + lane.h - m.kInner.y}, p.play);
+        dl.fill({x - 1.0f, in.y, 2.0f, lane.y + lane.h - in.y}, p.play);
     }
 }
 } // namespace gui
