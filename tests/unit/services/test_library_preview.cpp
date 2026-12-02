@@ -1,6 +1,7 @@
-// Preview feed (LIB-011, UID-677; ported from v1 tests/unit/library/test_preview.cpp): the focus settles 120 ms
-// before a decode starts, a new focus cancels the old one, PREVIEW off is silent and switching it on plays the focused
-// file once, preview buffers are freed once the engine lets go, a resident file previews from the pool.
+// Preview feed (LIB-011, UID-677; ported from v1 tests/unit/library/test_preview.cpp): a focus plays its first-second
+// slice at once (fast scrolling stabs every file), a new focus cancels the one in flight, settling upgrades the stab to
+// the full 30 s once, PREVIEW off is silent and switching it on plays the focused file once, preview buffers are freed
+// once the engine lets go, a resident file previews from the pool.
 #include "LibraryTestAudio.h"
 
 #include "services/library/PreviewService.h"
@@ -57,46 +58,59 @@ struct Fixture
 };
 } // namespace
 
-TEST_CASE("lib.preview: debounced focus, cancel on refocus, stop", "[library][preview]")
+TEST_CASE("lib.preview: a focus stabs at once, fast scrolling still plays, settling upgrades to the full slice",
+          "[library][preview]")
 {
     Fixture f;
-    const auto a = writeSample(f.tmp / "a.wav", 44100 * 40, 100); // 40 s: 30 s decoded
-    const auto b = writeSample(f.tmp / "b.wav", 2000, 200);
+    const auto a = writeSample(f.tmp / "a.wav", 44100 * 40, 100); // 40 s: a 1 s stab, then the settled 30 s
+    const auto b = writeSample(f.tmp / "b.wav", 2000, 200);       // 45 ms: the slice is the whole file
+    const auto c = writeSample(f.tmp / "c.wav", 44100 * 10, 300);
+
     f.preview.focus(a);
     f.now = 100;
     f.preview.tick();
     f.workers.drain();
-    CHECK(f.engine.plays == 0); // still settling
+    REQUIRE(f.engine.plays == 1); // the stab starts at once, it does not wait for the focus to settle
+    REQUIRE(f.engine.installed != nullptr);
+    CHECK(f.engine.installed->frames == 44100); // the first second only
+    CHECK(f.preview.playing() == a);
 
-    f.preview.focus(b); // fast scrolling: a never plays
+    // A decode in flight is cancelled by the next focus; the scrolled-to file still plays its own stab.
+    f.preview.focus(c);
+    f.now = 125;
+    f.preview.tick(); // c's decode starts (never drained: b's focus cancels it)
+    f.preview.focus(b);
     f.now = 150;
     f.preview.tick();
-    f.now = 210;
-    f.preview.tick();
     f.workers.drain();
-    CHECK(f.engine.plays == 0);
-    f.now = 221;
-    f.preview.tick();
-    f.workers.drain();
-    REQUIRE(f.engine.plays == 1);
-    REQUIRE(f.engine.installed != nullptr);
-    CHECK(f.engine.installed->frames == 2000);
-    CHECK(f.preview.playing() == b);
-
-    f.preview.focus(a);
+    REQUIRE(f.engine.plays == 2);
+    CHECK(f.engine.installed->frames == 2000); // b is whole already: no settle-upgrade follows
     f.now = 500;
     f.preview.tick();
     f.workers.drain();
-    REQUIRE(f.engine.installed != nullptr);
-    CHECK(f.engine.installed->frames == 44100 * 30); // the first 30 s only
+    CHECK(f.engine.plays == 2);
+
+    // Settled on a long file: the full slice replaces the stab, exactly once.
+    f.preview.focus(a);
+    f.now = 535;
     f.preview.tick();
-    CHECK(f.preview.ownedBuffers() == 1); // b's buffer was released by the engine and freed
+    f.workers.drain();
+    REQUIRE(f.engine.installed->frames == 44100);
+    f.now = 800; // 265 ms after the focus: settled
+    f.preview.tick();
+    f.workers.drain();
+    REQUIRE(f.engine.installed->frames == 44100 * 30);
+    f.preview.tick();
+    f.workers.drain();
+    CHECK(f.engine.plays == 4);
+    f.preview.tick();
+    CHECK(f.preview.ownedBuffers() == 1); // the replaced stab was released by the engine and freed
 
     f.preview.stop();
     CHECK(f.engine.installed == nullptr);
     CHECK(f.preview.playing().empty());
     f.preview.tick();
-    CHECK(f.preview.ownedBuffers() == 0);
+    CHECK(f.preview.ownedBuffers() == 0); // the full slice the engine let go of is freed too
 }
 
 TEST_CASE("lib.preview: PREVIEW off is silent, switching it on plays at once; pooled, folders, damaged files",

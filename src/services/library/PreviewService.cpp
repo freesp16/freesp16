@@ -54,6 +54,7 @@ void PreviewService::focus(const fs::path& file)
         return;
     focused_ = file;
     supersede();
+    sliced_ = false; // the stab of the previous focus is not this one's
     pending_ = enabled_ && isFile(file);
     focusAt_ = now();
     if (! pending_ && ! playing_.empty())
@@ -73,7 +74,7 @@ void PreviewService::setEnabled(bool on)
     if (isFile(focused_))
     {
         pending_ = false;
-        start(focused_); // LIB-011: switching on plays the focused file once, at once
+        start(focused_, false); // LIB-011: switching on plays the focused file once, at once
     }
 }
 
@@ -81,6 +82,7 @@ void PreviewService::stop()
 {
     supersede();
     pending_ = false;
+    sliced_ = false;
     playing_.clear();
     if (onPlay)
         onPlay(nullptr);
@@ -91,7 +93,12 @@ void PreviewService::tick()
     if (pending_ && now() - focusAt_ >= kDebounceMs)
     {
         pending_ = false;
-        start(focused_);
+        start(focused_, true); // the stab: the slice lands within one detent, the scroll hears every file
+    }
+    else if (! pending_ && sliced_ && playing_ == focused_ && now() - focusAt_ >= kSettleMs)
+    {
+        sliced_ = false;
+        start(focused_, false); // the focus settled: the full slice replaces the stab (it keeps playing meanwhile)
     }
     std::erase_if(owned_, [](const dsp::SampleBuffer* b) {
         if (b->refs.load(std::memory_order_acquire) != 0)
@@ -107,10 +114,13 @@ void PreviewService::publish(const fs::path& file, const dsp::SampleBuffer* buff
         playing_ = file;
 }
 
-void PreviewService::start(const fs::path& file)
+void PreviewService::start(const fs::path& file, const bool slice)
 {
+    if (! slice)
+        sliced_ = false; // the full slice is whole by definition
     if (const dsp::SampleBuffer* resident = pool_.find(file, rate_))
     {
+        sliced_ = false; // the pool holds whole files
         publish(file, resident);
         return;
     }
@@ -123,17 +133,17 @@ void PreviewService::start(const fs::path& file)
     auto out = std::make_shared<Out>();
     std::weak_ptr<bool> alive = alive_;
     workers_.run(
-        [file, rate = rate_, cancel, out] {
+        [file, rate = rate_, cancel, out, slice] {
             if (cancel->load())
                 return;
             DecodeReport report;
             DecodeOptions options;
-            options.maxSeconds = kMaxSeconds;
+            options.maxSeconds = slice ? kScrollSeconds : kMaxSeconds;
             options.cancel = cancel.get();
             options.limitBytes = kLimitBytes;
             out->decoded.emplace(Decoder::decode(file, rate, report, options));
         },
-        [this, alive, file, cancel, out] {
+        [this, alive, file, cancel, out, slice] {
             if (alive.expired() || ! out->decoded)
                 return;
             auto& r = *out->decoded;
@@ -148,6 +158,9 @@ void PreviewService::start(const fs::path& file)
             }
             const dsp::SampleBuffer* buffer = r.value().buffer.release();
             owned_.push_back(buffer);
+            if (slice)
+                sliced_ = buffer->frames >= static_cast<std::int64_t>(buffer->sampleRate * kScrollSeconds);
+            // a file shorter than the slice is whole already: no settle-upgrade follows
             publish(file, buffer);
         });
 }

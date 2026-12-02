@@ -1,14 +1,18 @@
 // The BROWSE preview's feed (LIB-011, UID-677; ported from v1 services/library/PreviewService without the engine):
-// when the focus settles on a file (120 ms debounce, so fast scrolling stays silent) the first 30 s are decoded — or
-// the pool's buffer is used when the file is resident at the engine rate — and handed to `onPlay`, which the
-// composition root wires to the engine's preview slot (engine/voice/PreviewVoice; installing it starts one playback).
+// a focus on a file plays at once — a kDebounceMs debounce merely merges fast scrolling into one detent. What is
+// decoded first is only the first kScrollSeconds, quick enough to land inside one scroll detent, so every file stabs
+// even on a fast scroll; when the focus settles for kSettleMs the full first 30 s are decoded and the preview restarts
+// complete (a file shorter than the slice is whole already, no upgrade). Or the pool's buffer is used when the file is
+// resident at the engine rate. Either way the buffer goes to `onPlay`, which the composition root wires to the
+// engine's preview slot (engine/voice/PreviewVoice; installing it starts one playback, fading the previous one out).
 // A new focus cancels an in-flight decode; stop() and PREVIEW off call onPlay(nullptr). Switching PREVIEW on plays the
 // focused file once, at once.
 //
 // References: onPlay's receiver takes its own reference (as EngineBridge::installSample does) and returns false when
 // it could not take the buffer. Preview buffers that are not pooled belong to this service, which frees one once its
-// count is back to 0 (tick(), never on the audio thread). Budget: ≤ 80 ms after the debounce for a file ≤ 5 s
-// (bench_decode `decode_preview_5s`). Message thread only; the owner calls tick() once per frame.
+// count is back to 0 (tick(), never on the audio thread). Budget: the slice lands in well under one detent; a 5 s
+// file decodes in ≤ 80 ms (bench_decode `decode_preview_5s`), so a settled 30 s slice costs ≤ ~0.5 s.
+// Message thread only; the owner calls tick() once per frame.
 #pragma once
 
 #include "deck/base/Result.h"
@@ -27,7 +31,9 @@ namespace services::library
 class PreviewService
 {
 public:
-    static constexpr double kDebounceMs = 120;
+    static constexpr double kDebounceMs = 20; // merges a fast scroll's burst; keeps each file audible
+    static constexpr double kScrollSeconds = 1; // the first decode: short enough to land within one scroll detent
+    static constexpr double kSettleMs = 250;    // the focus stood still this long: decode the full slice
     static constexpr double kMaxSeconds = 30;
     static constexpr std::int64_t kLimitBytes = 256ll << 20; // a preview never takes more than this
     using Clock = std::function<double()>;                   // milliseconds, monotonic (default: base::os)
@@ -52,7 +58,7 @@ public:
     std::function<void(const base::Error&)> onError;      // a file that cannot be previewed
 
 private:
-    void start(const std::filesystem::path&);
+    void start(const std::filesystem::path&, bool slice); // slice: the kScrollSeconds stab, else the full kMaxSeconds
     void publish(const std::filesystem::path&, const dsp::SampleBuffer*);
     double now() const;
     void supersede() noexcept;
@@ -65,6 +71,7 @@ private:
     std::filesystem::path focused_, playing_;
     double focusAt_ = 0;
     bool pending_ = false;
+    bool sliced_ = false; // the playing buffer is only the first kScrollSeconds: a settle upgrades it
     std::shared_ptr<std::atomic<bool>> inFlight_; // the decode in flight's cancel flag
     std::vector<const dsp::SampleBuffer*> owned_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
