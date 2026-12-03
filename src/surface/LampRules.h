@@ -58,6 +58,7 @@ enum class LampBrightness : std::uint8_t { Normal, Dimmed1, Dimmed2, Dimmed3 }; 
 namespace lampcolour // UI-160 fixed signal colours (own values; the reference's were not recovered)
 {
 inline constexpr std::uint32_t white = 0xFFFFFF, blue = 0x2050FF, red = 0xFF1E28, green = 0x28F03C, amber = 0xFFB020;
+inline constexpr std::uint32_t violet = 0xA000FF; // freesp16: the BAR keys in bar group 2 (bars 5–8)
 }
 
 // The RGB LEDs of the 16 track colours (v1 ui/theme kLedColours): fully saturated and hand-spaced, in the track
@@ -150,11 +151,15 @@ enum class SlotState : std::uint8_t { Empty, Recorded, Current, Pending };
 void slotStepLamps(std::span<const SlotState, 16> slots, std::span<const std::uint32_t, 16> rgb,
                    LampFrame&) noexcept;
 // UI-154 pattern-length mode: every step key white, BAR keys 1…bars blue.
-void lengthModeLamps(int bars, LampFrame&) noexcept;
+// group: the BAR keys' bar group (0 = bars 1–4, 1 = bars 5–8; SHIFT + BAR n chooses group n), its bars in blue (group
+// 1) or violet (group 2).
+void lengthModeLamps(int bars, int group, LampFrame&) noexcept;
 // Length mode with a pad held (TRACK LENGTH): the BAR keys light the track's bars, the step keys of its
 // last bar its steps up to `steps` in the track's colour (the rest dim white).
-void trackLengthLamps(int steps, std::uint32_t rgb, LampFrame&) noexcept;
+void trackLengthLamps(int steps, std::uint32_t rgb, int group, LampFrame&) noexcept;
 // UI-155: BAR keys lit inside the pattern length, the shown bar brighter; the position lamp shows the playing bar and
 // pulses on the beat (beatPhase 0…1, on for the first half).
+// The BAR keys show the shown bar's group (white in group 1, violet in group 2); a position lamp is green while the
+// playing bar is in that group, amber while it plays in the other.
 void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, LampFrame&) noexcept;
 } // namespace surface
