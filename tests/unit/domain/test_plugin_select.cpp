@@ -65,3 +65,50 @@ TEST_CASE("domain: a preset load names the new state and the preset in one undo 
     CHECK(plugin.preset.empty());
     CHECK_FALSE(domain::plugins::setTrackPreset(bus, 16, 0, "x", "y"));
 }
+
+TEST_CASE("domain: MIDI IN is one undo step; SELECT PLUGIN keeps the input and drops the learned controllers",
+          "[domain][plugin][midi]")
+{
+    using domain::plugins::learnCc;
+    edit::CommandBus bus;
+    const auto& plugin = bus.project().scenes[0].tracks[3].plugin;
+    REQUIRE(domain::plugins::setTrackPlugin(bus, 0, 3, "org.example.synth", "Synth"));
+    model::PluginMidiIn in;
+    in.port = "KeyStep Pro";
+    in.channel = 2;
+    in = learnCc(learnCc(std::move(in), 74, 10), 71, 11);
+    REQUIRE(domain::plugins::setTrackMidiIn(bus, 0, 3, in, "MIDI LEARN"));
+    CHECK(bus.undoLabel() == "MIDI LEARN");
+    CHECK(plugin.midiIn == in);
+    CHECK_FALSE(domain::plugins::setTrackMidiIn(bus, 0, 3, in, "MIDI LEARN")); // unchanged
+    CHECK_FALSE(domain::plugins::setTrackMidiIn(bus, 16, 0, in, "MIDI LEARN"));
+
+    REQUIRE(domain::plugins::setTrackPlugin(bus, 0, 3, "org.example.other", "Other"));
+    CHECK(plugin.midiIn.port == "KeyStep Pro");
+    CHECK(plugin.midiIn.channel == 2);
+    CHECK(plugin.midiIn.ccs.empty()); // they named the other plug-in's parameters
+    REQUIRE(bus.undo());
+    CHECK(plugin.midiIn == in);
+}
+
+TEST_CASE("domain: MIDI LEARN keeps each controller and parameter once; a MIDI MAP's text round-trips",
+          "[domain][plugin][midi]")
+{
+    using namespace domain::plugins;
+    model::PluginMidiIn in;
+    in = learnCc(std::move(in), 74, 10);
+    in = learnCc(std::move(in), 71, 11);
+    in = learnCc(std::move(in), 74, 12); // CC74 moves to parameter 12
+    in = learnCc(std::move(in), 20, 11); // parameter 11 moves to CC20
+    REQUIRE(in.ccs.size() == 2);
+    CHECK(in.ccs[0] == model::PluginCc{74, 12, {}});
+    CHECK(in.ccs[1] == model::PluginCc{20, 11, {}});
+    CHECK(forgetCc(in, 12).ccs == std::vector<model::PluginCc>{{20, 11, {}}});
+    CHECK(forgetCc(in, 99).ccs == in.ccs);
+
+    CHECK(encodeCcMap(in.ccs) == "74:12 20:11");
+    CHECK(decodeCcMap(encodeCcMap(in.ccs)) == in.ccs);
+    CHECK(decodeCcMap("  1:4294967295 x 128:3 -1:2 5:6:7 5:9a 1:8 ") ==
+          std::vector<model::PluginCc>{{1, 8, {}}}); // the last CC1 wins; junk is skipped
+    CHECK(decodeCcMap("").empty());
+}

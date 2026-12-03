@@ -6,7 +6,8 @@
 //
 // Command ids match exactly, or by prefix when registered with a trailing '.' ("arranger." takes every
 // "arranger.*"); an exact registration wins over a prefix. Frame hooks run once per GUI frame before the shell builds
-// (state that must follow the engine: queued scene switches, capture progress).
+// (state that must follow the engine: queued scene switches, capture progress); event hooks get the engine's events
+// the domain does not take (a PLUGIN track's MIDI IN controllers).
 //
 // Keys a screen reads that are neither catalogue parameters nor UTILITY settings (afs.*, render.*, seq.* …) are served
 // by the area that owns them: addValues(prefix, source) puts a ParamSource for "prefix…" keys into values(), the layer
@@ -26,6 +27,10 @@
 namespace edit
 {
 class CommandBus;
+}
+namespace engine
+{
+struct EngineEvent;
 }
 
 namespace deck::hal
@@ -71,6 +76,7 @@ struct AppContext
     PowerHost* power = nullptr;            // SCREEN SAVER / AUTO STANDBY / LCD BRIGHTNESS (null: tests)
     PluginHost* plugins = nullptr;         // PLUGIN tracks' CLAP host (null: plugins=0, tests)
     std::string fxPresetsFolder;           // the built-in effects' user presets (<shared>/Presets/FX; "" = none)
+    std::string midiMapsFolder;            // PLUGIN tracks' MIDI MAP presets (<shared>/Presets/MidiMaps; "" = none)
     hal::AnalogLoop* analogLoop = nullptr; // the unit's analog filter board (null: a computer, tests)
     gui::ScreenHost* host = nullptr;
     // Why the open project may not be replaced now (OPEN, CREATE NEW): a live take not saved or unloaded, a take still
@@ -86,10 +92,13 @@ public:
     using Command = std::function<bool(const gui::UiCommand&)>;
     using View = std::function<const void*()>;
     using Frame = std::function<void(double nowMs)>;
+    using Event = std::function<void(const engine::EngineEvent&)>;
 
     void addCommand(std::string_view idOrPrefix, Command c);
     void addView(std::string_view name, View v);
     void addFrame(Frame f) { frames_.push_back(std::move(f)); }
+    // The engine's events the domain does not take (app/SurfaceHost::engineEvent), to every handler.
+    void addEvent(Event e) { events_.push_back(std::move(e)); }
     // Keys outside the catalogue an area serves, asked after the catalogue and before the UTILITY settings (GuiHost
     // chains values()). Two ways to register, both must outlive the router:
     //   addValues(prefix, source)  every key starting with `prefix` (e.g. "afs."), longest prefix first;
@@ -105,6 +114,7 @@ public:
     bool command(const gui::UiCommand& c) const;
     const void* view(std::string_view name) const;
     void frame(double nowMs) const;
+    void event(const engine::EngineEvent& e) const;
 
     bool hasCommand(std::string_view id) const;
     std::size_t commands() const noexcept { return exact_.size() + prefixes_.size(); }
@@ -130,6 +140,7 @@ private:
     std::vector<std::pair<std::string, Command>> prefixes_; // longest first
     std::map<std::string, View, std::less<>> views_;
     std::vector<Frame> frames_;
+    std::vector<Event> events_;
     Values values_;
 };
 } // namespace app

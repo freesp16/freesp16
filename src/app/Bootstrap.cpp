@@ -400,9 +400,13 @@ int run(hal::PlatformSettings settings)
         context.strip = &strip;
         context.power = &power;
         context.plugins = plugins.get();
-        // The effects' user presets beside the plug-ins' (domain/FxPresets; created when the first one is saved).
+        // The effects' user presets and the PLUGIN tracks' MIDI MAP presets beside the plug-ins' (domain/FxPresets,
+        // app/views/track/PluginMidi.cpp; created when the first one is saved).
         if (const auto& root = paths.shared.empty() ? paths.data : paths.shared; ! root.empty())
+        {
             context.fxPresetsFolder = (std::filesystem::path(root) / "Presets" / "FX").string();
+            context.midiMapsFolder = (std::filesystem::path(root) / "Presets" / "MidiMaps").string();
+        }
         context.analogLoop = audio ? audio->analogLoop() : nullptr;
         gui = std::make_unique<GuiHost>(bus, engine.get(), atlasDirectory(settings), settingsFile, context);
         const auto now = [] { return static_cast<double>(base::os::monotonicNs()) / 1e6; };

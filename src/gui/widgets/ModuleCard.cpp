@@ -1,6 +1,7 @@
 #include "gui/widgets/ModuleCard.h"
 
 #include "gui/widgets/EffectIcon.h"
+#include "gui/widgets/TrackTile.h"
 
 #include "gui/theme/Arc.h"
 #include "gui/theme/Draw.h"
@@ -98,7 +99,9 @@ void ModuleCard::draw(DrawList& dl, const UiContext& ctx, const ModuleCardModel&
     }
     const bool dis = m.state == ModuleCardModel::State::Disabled;
     dl.fill(r, dis ? p.surface1 : p.surface2, tk::radiusM);
-    dl.text(r.x + kW / 2, r.y + 22, Align::Centre, TextStyleId::Label, dis ? p.text3 : p.text1, m.title);
+    char title[96]; // a long name (a plug-in's, a MIDI port's) keeps its ends
+    dl.text(r.x + kW / 2, r.y + 22, Align::Centre, TextStyleId::Label, dis ? p.text3 : p.text1,
+            TrackTile::middleTruncate(m.title, kW - 16, TextStyleId::Label, ctx.measure, title, sizeof title));
     const RectF t{r.x + 16, r.y + 44, 152, 88};
     dl.fill(t, dis ? p.bg : p.surface1, tk::radiusS);
     if (! dis)

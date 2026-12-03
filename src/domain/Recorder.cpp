@@ -63,12 +63,11 @@ bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
     if (e.pitched && (midi || plugin || track.type == model::TrackType::Sample))
     {
         // The note the hit played: PITCH = the track's + the semitones; on MIDI / AS-1 NOTE = NOTE 1 + the semitones
-        // (the stock's NOTE lock, so a SCALE pad's note is kept and shows on the pads); on a plug-in track PITCH =
-        // the semitones (what NoteRouter plays back on the note).
-        const auto slot = midi ? model::LockSlot::MidiNote : model::LockSlot::Pitch;
-        const auto base = midi     ? static_cast<double>(track.midi.notes[0])
-                          : plugin ? 0.0
-                                   : params::get(bus_.project(), params::ParamId::PlaybackPitch, core::Scope::ofTrack(s, t)).value_or(0.0);
+        // (the stock's NOTE lock, so a SCALE pad's note is kept and shows on the pads); on PLUGIN NOTE = note 60 + the
+        // semitones (the key itself, which the step then plays; PITCH, ±24, cannot hold a MIDI IN key).
+        const auto slot = midi || plugin ? model::LockSlot::MidiNote : model::LockSlot::Pitch;
+        const auto pitch = params::get(bus_.project(), params::ParamId::PlaybackPitch, core::Scope::ofTrack(s, t));
+        const auto base = midi ? static_cast<double>(track.midi.notes[0]) : plugin ? 60.0 : pitch.value_or(0.0);
         const double v = params::forLock(slot)->clamp(base + e.semitones);
         bus_.execute(std::make_unique<edit::SetStepLock>(at, slot, edit::SetStepLock::Lock {v}));
     }

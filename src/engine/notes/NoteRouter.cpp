@@ -325,12 +325,18 @@ void NoteRouter::process() noexcept
         if (hit)
         {
             ++hits_[static_cast<std::size_t>(t)]; // the pad-flash feed (wraps)
-            // A plug-in track's step plays its PITCH lock as semitones on the note (a sample voice reads the lock
-            // itself; a plug-in only gets a key). Fractions round to the nearest semitone.
-            float lockedPitch = 0.0f;
-            if (step && ts.type == TrackType::Plugin && e.locks != nullptr && e.locks->values != nullptr &&
-                e.locks->get(kLockSlotPitch, lockedPitch))
-                e.semitones = clampSemis(e.semitones + static_cast<int>(std::lround(lockedPitch)));
+            // A PLUGIN step plays its NOTE lock (the live note recorded on it) instead of note 60, then its PITCH lock
+            // as semitones on that note (a sample voice reads PITCH itself; a plug-in only gets a key). Fractions
+            // round to the nearest semitone.
+            float note = 0.0f, lockedPitch = 0.0f;
+            if (step && ts.type == TrackType::Plugin && e.locks != nullptr && e.locks->values != nullptr)
+            {
+                if (e.locks->get(kLockSlotMidiNote, note))
+                    e.semitones = static_cast<int>(note) - 60;
+                if (e.locks->get(kLockSlotPitch, lockedPitch))
+                    e.semitones += static_cast<int>(std::lround(lockedPitch));
+                e.semitones = clampSemis(e.semitones);
+            }
             if (step && ts.transpose != 0)
                 e.semitones = clampSemis(e.semitones + ts.transpose);
             if (step && e.noteId != kNoNote && e.semitones != 0) // remembered for its Off

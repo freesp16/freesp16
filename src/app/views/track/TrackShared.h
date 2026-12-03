@@ -61,6 +61,7 @@ void registerSequence(UiRouter&, Shared&);
 void registerEffects(UiRouter&, Shared&);
 void registerPlugins(UiRouter&, Shared&);
 void registerPluginPage(UiRouter&, Shared&); // the PLUGIN page and a PLUGIN track's encoders (PluginPage.cpp)
+void registerPluginMidi(UiRouter&, Shared&); // a PLUGIN track's MIDI IN and MIDI LEARN (PluginMidi.cpp)
 void registerBrowse(UiRouter&, Shared&);
 void registerMotion(UiRouter&, Shared&);
 void registerSlices(UiRouter&, Shared&);

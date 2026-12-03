@@ -207,7 +207,7 @@ void MidiStage::realtime(const DueEvent& d) noexcept
 
 void MidiStage::channelMessage(const MidiInEvent& e, int frame) noexcept
 {
-    if (! in_[static_cast<std::size_t>(Enable::NoteCc)]) // IN NOTE/CC (A.1)
+    if (! in_[static_cast<std::size_t>(Enable::NoteCc)] || pluginInput(e, frame)) // IN NOTE/CC (A.1)
         return;
     const int type = e.bytes[0] & 0xF0, ch = channelOf(e.bytes[0]);
     const int d1 = e.bytes[1] & 127, d2 = e.bytes[2] & 127;
@@ -243,6 +243,47 @@ void MidiStage::channelMessage(const MidiInEvent& e, int frame) noexcept
         }
         default: ++ignored_; return; // program change, aftertouch: not received
     }
+}
+
+bool MidiStage::pluginInput(const MidiInEvent& e, int frame) noexcept
+{
+    const int type = e.bytes[0] & 0xF0, ch = channelOf(e.bytes[0]);
+    if (engine_ == nullptr || (type != 0x80 && type != 0x90 && type != 0xB0))
+        return false;
+    auto& router = engine_->router();
+    const int scene = router.scene(), d1 = e.bytes[1] & 127, d2 = e.bytes[2] & 127;
+    const bool off = type == 0x80 || (type == 0x90 && d2 == 0);
+    bool taken = false;
+    for (int t = 0; t < core::kTracks; ++t)
+    {
+        const auto& in = pluginIn_[static_cast<std::size_t>(scene)][static_cast<std::size_t>(t)];
+        if (in.port != e.port || (in.channel != 0 && in.channel != ch + 1) ||
+            router.settings(scene, t).type != model::TrackType::Plugin)
+            continue;
+        taken = true;
+        if (type == 0x90 && ! off) // the key itself: CLAP note 60 + semitones
+        {
+            if (router.pushMidi(t, frame, static_cast<std::uint8_t>(d1), static_cast<std::uint8_t>(ch), e.port,
+                                static_cast<std::uint8_t>(d2), d1 - 60))
+                ++notesIn_;
+        }
+        else if (type == 0xB0 && (d1 == kCcAllNotesOff || d1 == kCcAllSoundOff))
+        {
+            notes::NoteEvent all {};
+            all.track = static_cast<std::uint8_t>(t);
+            all.kind = notes::NoteKind::AllOff;
+            all.source = notes::NoteSource::Midi;
+            all.frame = static_cast<std::uint8_t>(frame);
+            router.push(all);
+        }
+        else if (type == 0xB0)
+            event(static_cast<int>(EngineEvent::Kind::PluginCc), t, scene, d1, static_cast<float>(d2));
+    }
+    if (taken && off) // the notes this (port, channel, key) started, on whichever track
+        router.midiOff(frame, static_cast<std::uint8_t>(d1), static_cast<std::uint8_t>(ch), e.port);
+    if (taken && type == 0xB0)
+        ++ccsIn_;
+    return taken;
 }
 
 void MidiStage::note(const MidiInEvent& e, int frame) noexcept

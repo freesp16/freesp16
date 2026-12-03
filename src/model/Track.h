@@ -191,6 +191,28 @@ struct MidiTrack // MidiTrackData (plan §9.5)
     friend bool operator== (const MidiTrack&, const MidiTrack&) = default;
 };
 
+// A controller of a PLUGIN track's MIDI input learned onto a parameter of its plug-in (MIDI LEARN): CC values 0–127
+// span the parameter's range. A controller and a parameter are each learned once.
+struct PluginCc
+{
+    int cc = 0;              // 0–127
+    std::uint32_t param = 0; // the plug-in's parameter id (CLAP clap_id)
+    Unknown unknown {};
+    friend bool operator== (const PluginCc&, const PluginCc&) = default;
+};
+
+// The live MIDI input of a PLUGIN track: the port (by name, so another machine's same device finds it) and channel
+// whose notes play and record on the track, and the controllers learned onto its plug-in. Changing the plug-in drops
+// the controllers only.
+struct PluginMidiIn
+{
+    std::string port {}; // the input port's name ("" = none)
+    int channel = 1;     // 1–16, 0 = every channel
+    std::vector<PluginCc> ccs {};
+    Unknown unknown {};
+    friend bool operator== (const PluginMidiIn&, const PluginMidiIn&) = default;
+};
+
 struct PluginInstrument // PLUGIN tracks (plan §10.2)
 {
     std::string id {};    // the CLAP plugin id ("" = none)
@@ -201,6 +223,7 @@ struct PluginInstrument // PLUGIN tracks (plan §10.2)
     // "file:<location>#<key>"; "" = none, a user preset or INIT). A plug-in without a state loads it when mounted.
     std::string preset {};
     PresetMark mark {}; // the preset the state came from, for the screens (any origin, user presets too)
+    PluginMidiIn midiIn {};
     Unknown unknown {};
     friend bool operator== (const PluginInstrument&, const PluginInstrument&) = default;
 };

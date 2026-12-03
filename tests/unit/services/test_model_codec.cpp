@@ -259,3 +259,22 @@ TEST_CASE("model codec: a PLUGIN track's preset reference is plugin field 5; non
     t.plugin.preset.clear();
     CHECK(toCbor(t).find(26)->find(5) == nullptr); // a file of a build before presets reads the same
 }
+
+TEST_CASE("model codec: a PLUGIN track's MIDI IN is plugin field 7 (any parameter id); none is left out",
+          "[services][codec][plugin]")
+{
+    model::Track t;
+    t.type = model::TrackType::Plugin;
+    t.plugin.id = "org.example.synth";
+    CHECK(toCbor(t).find(26)->find(7) == nullptr); // no input, nothing learned: a file of a build before reads the same
+    t.plugin.midiIn.port = "KeyStep Pro";
+    t.plugin.midiIn.channel = 0;
+    t.plugin.midiIn.ccs = {{74, 0xFFFFFFF0u, {}}, {1, 3, {}}}; // a hashed CLAP id above INT32_MAX
+    const auto v = toCbor(t);
+    REQUIRE(v.find(26)->find(7) != nullptr);
+    DecodeReport report;
+    model::Track back;
+    fromCbor(v, back, report);
+    CHECK(report.warnings.empty());
+    CHECK(back.plugin.midiIn == t.plugin.midiIn);
+}

@@ -9,6 +9,7 @@
 #include "deck/boards/sp16/Controls.h"
 #include "deck/render/GlesRenderer.h"
 #include "edit/CommandBus.h"
+#include "engine/EngineEvent.h"
 #include "gui/EmbeddedAtlas.h"
 #include "gui/core/Touch.h"
 #include "gui/popups/InputSourcesView.h"
@@ -107,6 +108,7 @@ GuiHost::GuiHost(edit::CommandBus& bus, EngineHost* engine, std::string atlasDir
     shell_ = std::make_unique<gui::Shell>(std::move(cfg));
     context_.host = shell_.get();
     surface_ = std::make_unique<SurfaceHost>(*shell_, bus, engine, context_.settings, context_.platform);
+    surface_->engineEvent = [this](const engine::EngineEvent& e) { router_.event(e); };
     registerAreas(router_, context_);
 }
 

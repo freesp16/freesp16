@@ -60,6 +60,15 @@ void MidiStage::setInChannel(int track, int channel) noexcept
         static_cast<std::int8_t>(channel < 0 ? 0 : (channel > kChannels ? kChannels : channel));
 }
 
+void MidiStage::setPluginInput(int scene, int track, int port, int channel) noexcept
+{
+    if (scene < 0 || scene >= core::kScenes)
+        return;
+    auto& in = pluginIn_[static_cast<std::size_t>(scene)][static_cast<std::size_t>(track & kTracksMask)];
+    in.port = static_cast<std::int8_t>(port < 0 || port >= kMaxPorts ? -1 : port);
+    in.channel = static_cast<std::int8_t>(channel < 0 || channel > kChannels ? 0 : channel);
+}
+
 void MidiStage::setOutChannel(int track, int channel) noexcept
 {
     // CH1–16, no OFF (A p.48).

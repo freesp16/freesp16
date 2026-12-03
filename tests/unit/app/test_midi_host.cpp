@@ -6,6 +6,7 @@
 #include "app/SettingsValues.h"
 #include "deck/base/threads/ThreadMap.h"
 #include "deck/platforms/shared/midi/LoopbackMidi.h"
+#include "domain/PluginState.h"
 #include "domain/SystemSettings.h"
 #include "edit/CommandBus.h"
 #include "engine/midi_rt/MidiStage.h"
@@ -246,4 +247,35 @@ TEST_CASE("MidiHost: a session SYNC SOURCE (the DJS-1000's SYNC key) follows the
     CHECK_FALSE(r.settings.inSession("midi.syncSource"));
     CHECK(r.settings.get("midi.syncSource", 0) == 0.0f);
     CHECK_FALSE(r.host->wanted().in[0]);
+}
+
+TEST_CASE("MidiHost: a PLUGIN track's MIDI IN follows its port by name, per scene, and leaves while it is unplugged")
+{
+    Rig r;
+    r.system.add("seq:a", "Keys");
+    r.system.add("seq:k", "KeyStep Pro");
+    r.start();
+    r.step();
+    CHECK(r.host->inputNames() == std::vector<std::string> {"Keys", "KeyStep Pro"});
+    CHECK(r.host->inputSlot("KeyStep Pro") == 1);
+    CHECK(r.host->inputSlot("") == -1);
+    constexpr int kPort = engine::midi_rt::MidiStage::kPluginInPort;
+    CHECK(r.host->wanted().pluginIn[2][3] == -1);
+
+    model::PluginMidiIn in;
+    in.port = "KeyStep Pro";
+    in.channel = 4;
+    REQUIRE(domain::plugins::setTrackMidiIn(r.bus, 2, 3, in, "MIDI INPUT"));
+    const auto before = r.host->posts();
+    r.step();
+    CHECK(r.host->posts() - before == 1); // that scene's track only
+    CHECK(r.host->wanted().pluginIn[2][3] == 1 * kPort + 4);
+    CHECK(r.host->wanted().pluginIn[0][3] == -1);
+
+    r.system.remove("seq:k"); // unplugged: off; back: on again
+    r.step();
+    CHECK(r.host->wanted().pluginIn[2][3] == -1);
+    r.system.add("seq:k", "KeyStep Pro");
+    r.step();
+    CHECK(r.host->wanted().pluginIn[2][3] == 1 * kPort + 4);
 }

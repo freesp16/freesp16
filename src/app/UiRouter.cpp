@@ -111,4 +111,10 @@ void UiRouter::frame(double nowMs) const
     for (const auto& f : frames_)
         f(nowMs);
 }
+
+void UiRouter::event(const engine::EngineEvent& e) const
+{
+    for (const auto& f : events_)
+        f(e);
+}
 } // namespace app

@@ -110,6 +110,7 @@ enum class ControlId : std::uint8_t
     MidiInEnable,         // a = midi_rt::Enable (CLOCK, START/STOP/CONTINUE, NOTE/CC, SONG POSITION), flag
     MidiOutEnable,        // a = midi_rt::Enable, flag
     MidiInChannel,        // a = track, value = 0 OFF / 1–16
+    MidiPluginIn,         // a = scene, b = track, value = port slot × 32 + channel (0 = every channel; −1 = none)
     MidiOutChannel,       // a = track, value = 1–16
     MidiSyncSource,       // value = midi_rt::SyncSource (INTERNAL, PRO DJ LINK, DIN MIDI, USB MIDI, AUDIO IN)
     MidiSyncPorts,        // a = the hub slot of "DIN", b = of "USB" (the desktop's port assignment)

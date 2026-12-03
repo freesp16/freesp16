@@ -8,6 +8,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace edit
 {
@@ -33,4 +34,18 @@ bool setTrackPreset(edit::CommandBus& bus, int scene, int track, const std::stri
 // there is no plug-in.
 bool setTrackPresetMark(edit::CommandBus& bus, int scene, int track, const model::PresetMark& mark,
                         std::string_view label = "SAVE PRESET");
+
+// MIDI IN of a PLUGIN track (model::PluginMidiIn): its port, channel and learned controllers as one undo step `label`
+// (a literal). The plug-in's own changes (SELECT PLUGIN) drop the controllers and keep the rest. False when (scene,
+// track) is out of range or nothing changes.
+bool setTrackMidiIn(edit::CommandBus& bus, int scene, int track, const model::PluginMidiIn& in,
+                    std::string_view label);
+// MIDI LEARN: `in` with controller `cc` on parameter `param`; what either was learned onto before is dropped.
+model::PluginMidiIn learnCc(model::PluginMidiIn in, int cc, std::uint32_t param);
+// `in` without the controller learned onto `param`.
+model::PluginMidiIn forgetCc(model::PluginMidiIn in, std::uint32_t param);
+// A MIDI MAP preset's text: "cc:param" pairs separated by spaces. Reading skips what is not such a pair and keeps
+// each controller and parameter once (learnCc).
+std::string encodeCcMap(const std::vector<model::PluginCc>& ccs);
+std::vector<model::PluginCc> decodeCcMap(std::string_view text);
 } // namespace domain::plugins

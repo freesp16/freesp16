@@ -284,6 +284,29 @@ TEST_CASE("notes.plugin: a plug-in track's step plays its PITCH lock as semitone
     CHECK(ev[2].semitones == 0); // a sample voice reads the PITCH lock itself
 }
 
+TEST_CASE("notes.plugin: a plug-in step's NOTE lock is its key, and its PITCH lock transposes it", "[notes]")
+{
+    auto r = makeRig();
+    r->param(5, TrackField::Type, static_cast<float>(TrackType::Plugin));
+    std::array<float, model::kLockSlotCount> values {};
+    values[static_cast<std::size_t>(kLockSlotMidiNote)] = 67.0f; // a live note recorded on the step
+    values[static_cast<std::size_t>(kLockSlotPitch)] = -2.0f;
+    const LockSet both {(std::uint64_t {1} << kLockSlotMidiNote) | (std::uint64_t {1} << kLockSlotPitch),
+                        values.data()};
+    const LockSet note {std::uint64_t {1} << kLockSlotMidiNote, values.data()};
+    auto a = Rig::event(5, NoteKind::On, 0, NoteSource::Sequencer);
+    a.locks = &note;
+    auto b = Rig::event(5, NoteKind::On, 1, NoteSource::Sequencer);
+    b.locks = &both;
+    r->router.push(a);
+    r->router.push(b);
+    r->block();
+    const auto ev = r->router.blockEvents();
+    REQUIRE(ev.size() == 2);
+    CHECK(ev[0].semitones == 7); // key 67
+    CHECK(ev[1].semitones == 5); // key 67, 2 semitones down
+}
+
 TEST_CASE("notes.plugin: a sequencer note's Off gets its On's semitones (the key a plug-in releases)", "[notes]")
 {
     auto r = makeRig();

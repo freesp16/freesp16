@@ -46,7 +46,8 @@ bool operator== (const MidiHost::Config& a, const MidiHost::Config& b) noexcept
            a.clockLoss == b.clockLoss && a.clockWhileStopped == b.clockWhileStopped &&
            sameRouting(a.routing, b.routing, a.own, b.own) && a.portIn == b.portIn && a.offsetNs == b.offsetNs &&
            a.tap == b.tap && a.pdjl == b.pdjl && a.pdjlMaster == b.pdjlMaster && a.pdjlMode == b.pdjlMode &&
-           a.audioSync == b.audioSync && a.audioOffsetMs == b.audioOffsetMs && a.audioSource == b.audioSource;
+           a.audioSync == b.audioSync && a.audioOffsetMs == b.audioOffsetMs && a.audioSource == b.audioSource &&
+           a.pluginIn == b.pluginIn;
 }
 
 MidiHost::MidiHost(hal::MidiSystem& system, EngineHost& engine, const base::threads::ThreadMap& map,
@@ -199,6 +200,24 @@ void MidiHost::remember()
     settings_.setList(kSlotsPref, ids);
 }
 
+std::vector<std::string> MidiHost::inputNames() const
+{
+    std::vector<std::string> out;
+    for (const auto& slot : slots_)
+        if (slot && slot->attached && slot->input)
+            out.push_back(slot->name);
+    return out;
+}
+
+int MidiHost::inputSlot(std::string_view name) const
+{
+    for (int s = 0; s < kSlots && ! name.empty(); ++s)
+        if (const auto& slot = slots_[static_cast<std::size_t>(s)]; slot && slot->attached && slot->input &&
+                                                                     slot->name == name)
+            return s;
+    return -1;
+}
+
 MidiHost::Config MidiHost::wanted() const
 {
     Config c;
@@ -268,6 +287,15 @@ MidiHost::Config MidiHost::wanted() const
         c.offsetNs[static_cast<std::size_t>(s)] = static_cast<std::int64_t>(intOf(settings_, "midi.portOffset", s)) * 1'000'000;
         c.tap[static_cast<std::size_t>(s)] = (tapped_ >> s & 1u) != 0;
     }
+    for (int sc = 0; sc < core::kScenes && bus_ != nullptr; ++sc)
+        for (int t = 0; t < core::kTracks; ++t)
+        {
+            const auto& in =
+                bus_->project().scenes[static_cast<std::size_t>(sc)].tracks[static_cast<std::size_t>(t)].plugin.midiIn;
+            const int slot = inputSlot(in.port);
+            c.pluginIn[static_cast<std::size_t>(sc)][static_cast<std::size_t>(t)] =
+                slot < 0 ? -1 : slot * mrt::MidiStage::kPluginInPort + in.channel;
+        }
     return c;
 }
 
@@ -297,6 +325,11 @@ void MidiHost::apply(const Config& c)
         if (all || c.outChannel[i] != old.outChannel[i])
             post(ControlId::MidiOutChannel, static_cast<float>(c.outChannel[i]), false, t);
     }
+    for (int sc = 0; sc < core::kScenes; ++sc)
+        for (int t = 0; t < core::kTracks; ++t)
+            if (const int v = c.pluginIn[static_cast<std::size_t>(sc)][static_cast<std::size_t>(t)];
+                all || v != old.pluginIn[static_cast<std::size_t>(sc)][static_cast<std::size_t>(t)])
+                post(ControlId::MidiPluginIn, static_cast<float>(v), false, sc, t);
     if (all || c.dinPort != old.dinPort || c.usbPort != old.usbPort)
         post(ControlId::MidiSyncPorts, 0, false, c.dinPort, c.usbPort);
     if (all || c.syncSource != old.syncSource)

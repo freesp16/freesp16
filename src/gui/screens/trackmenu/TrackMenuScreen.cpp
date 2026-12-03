@@ -32,6 +32,7 @@
 #include "gui/popups/InputSourcesView.h"
 #include "gui/popups/PluginSelectView.h"
 #include "gui/screens/plugin/PluginKnobs.h"
+#include "gui/screens/plugin/PluginMidi.h"
 #include "gui/screens/plugin/PluginView.h"
 
 #include "gui/core/Feeds.h"
@@ -101,6 +102,7 @@ constexpr StripSpec kBrowseStrip {"BROWSE", {}}, kLiveStrip {"LIVE SAMPLING", {}
     kMotionRecStrip {"MOTION RECORD", {"track.motionRec", "", "", "", "", ""}}, kMotionStrip {"MOTION", {}},
     // The plug-in's encoders' page (PluginKnobs::strip, bound in its place).
     kPluginStrip {"PLUGIN", {}}, kSelectPluginStrip {"SELECT PLUGIN", {}}, kPresetsStrip {"PRESETS", {}},
+    kMidiInStrip {"MIDI IN", {}},
     kMuteModeStrip {"MUTE MODE", {"track.muteMode", "", "", "", "", ""}}, kNameStrip {"TRACK NAME", {}},
     // THRU SOURCE: LINE IN (stereo, L, R, L+R) or a USB interface's pair / channel.
     kSourceStrip {"SOURCE", {"track.input", "", "", "", "", ""}};
@@ -148,6 +150,7 @@ constexpr Card kNote {"note", "NOTE", Thumb::Keys, "track.note", &kNoteStrip};
 constexpr Card kCc1 {"cc1", "CC1", Thumb::Port, "track.cc1", &kCc1Strip, false, 1};
 constexpr Card kCc2 {"cc2", "CC2", Thumb::Port, "track.cc2", &kCc2Strip, false, 2};
 constexpr Card kPlugin {"plugin", "PLUGIN : NONE", Thumb::Keys, "track.plugin", &kPluginStrip};
+constexpr Card kMidiIn {"midiIn", "MIDI IN : NONE", Thumb::Port, "plugin.midi", &kMidiInStrip};
 
 // By v1's track mode (TrackInfo trackMode: Sample 0, Midi 1, Thru 2, Instrument 3, Plugin 4).
 constexpr int kModes = 5;
@@ -188,8 +191,9 @@ constexpr Chain kChains[kModes] = {
       Action {AK::Button, "SET SCALE", "track.setScaleMidi", {}, &kScaleStrip}},
      0},
     // Plugin (a CLAP instrument, PR #16): its sound runs through FX1 → FX2 → MIXER. PRESETS (PR #16's second slot)
-    // opens the plug-in's presets, OPEN UI its page.
-    {{kPlugin, kFx1, kFx2, kNoCard, kMixer, kLfo},
+    // opens the plug-in's presets, OPEN UI its page. MIDI IN (right of FX2, off the chain) opens the live MIDI input
+    // and MIDI LEARN (gui/screens/plugin/PluginMidi.h).
+    {{kPlugin, kFx1, kFx2, kMidiIn, kMixer, kLfo},
      0b0011,
      true,
      {Action {AK::Toggle, "MOTION RECORD", {}, {}, &kMotionRecStrip, "track.motionRec"},
@@ -628,8 +632,21 @@ private:
                           name.data());
             m.title = pluginTitle_.data();
         }
+        else if (cd.id == "midiIn") // "MIDI IN : KeyStep Pro", the channel in the socket: the track's live input
+        {
+            const auto* v = host_->viewAs<PluginMidiView>("plugin.midi");
+            if (v != nullptr && ! v->port.empty())
+            {
+                std::snprintf(midiInTitle_.data(), midiInTitle_.size(), "MIDI IN : %.*s",
+                              static_cast<int>(v->port.size()), v->port.data());
+                m.title = midiInTitle_.data();
+            }
+        }
         m.thumb = cd.thumb;
         m.port = cd.port;
+        if (cd.id == "midiIn") // its channel (none: every channel, or no input)
+            if (const auto* v = host_->viewAs<PluginMidiView>("plugin.midi"); v != nullptr && ! v->port.empty())
+                m.port = v->channel;
         m.state = cd.disabled                                   ? ModuleCardModel::State::Disabled
                   : focus_ == kCard0 + s && st.stepHeld == 0 ? ModuleCardModel::State::Focused
                                                                : ModuleCardModel::State::Rest;
@@ -988,7 +1005,7 @@ private:
     mutable const StripSpec* boundStrip_ = nullptr;
     mutable std::uint64_t pluginChanges_ = 0;
     mutable std::array<StripSpec, 2> fxStrips_ {};
-    mutable std::array<char, 48> pluginTitle_ {};
+    mutable std::array<char, 96> pluginTitle_ {}, midiInTitle_ {};
     mutable int fxStripIndex_ = 0;
     mutable std::array<std::array<char, 40>, 2> fxTitle_ {};
     mutable SampleView view_ {};

@@ -101,6 +101,22 @@ TEST_CASE("a pitched hit on a MIDI track locks NOTE to NOTE 1 + the semitones pl
     CHECK(lock->value == 67.0);
 }
 
+TEST_CASE("a pitched hit on a PLUGIN track locks NOTE to the key played (note 60 + the semitones)")
+{
+    edit::CommandBus bus;
+    domain::Recorder rec(bus);
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {2});
+    bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope,
+                                                 static_cast<double>(model::TrackType::Plugin)));
+    auto e = hit(2, 5, 90);
+    e.pitched = true;
+    e.semitones = -24; // a C1 from the track's MIDI IN
+    rec.onEvent(e, 0, 0);
+    const auto* lock = bus.project().scenes[0].patterns[0].lock(5, 2, model::LockSlot::MidiNote);
+    REQUIRE(lock != nullptr);
+    CHECK(lock->value == 36.0);
+}
+
 namespace
 {
 struct LiveRig

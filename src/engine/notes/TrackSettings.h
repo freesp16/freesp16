@@ -84,6 +84,8 @@ TrackField trackFieldOf(params::ParamId) noexcept;
 // Lock slot of TRIGGER MODE (TRK-013).
 inline constexpr int kLockSlotTriggerMode = static_cast<int>(model::LockSlot::TriggerMode);
 inline constexpr int kLockSlotPitch = static_cast<int>(model::LockSlot::Pitch);
+// Lock slot of NOTE (MIDI / AS-1 tracks; a PLUGIN track's recorded live note, played instead of note 60).
+inline constexpr int kLockSlotMidiNote = static_cast<int>(model::LockSlot::MidiNote);
 
 // One parameter value into the block; recomputes the pad tables on a scale change. False when nothing changed.
 bool applyTrackParam(TrackSettings&, TrackField, float value) noexcept;

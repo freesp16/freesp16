@@ -21,6 +21,8 @@ struct EngineEvent
                     // in parameter units (already applied in the engine: the domain updates the model, no repost)
         SyncTempo,  // the followed tempo (MIDI clock / PRO DJ LINK) for BPM/QUANTIZE: amount = BPM (0 = none/lost)
         MidiActivity, // input on port `track` (at most every 50 ms per port): the MIDI indicator
+        PluginCc,     // a CC on a PLUGIN track's MIDI input (MidiStage::setPluginInput): track, step = scene,
+                      // value = the controller, amount = its value 0–127 (the app learns it or sets the parameter)
         // Mute latch (engine/seq/ScenePatternSwitcher.h): origin kLatchLanded = the armed mutes landed in
         // (scene, pattern) at frame `step` of the block, value = the muted track bits (as std::uint16_t), unmuted =
         // the unmuted ones (already applied in the engine: the domain writes them into the model, one undo step).

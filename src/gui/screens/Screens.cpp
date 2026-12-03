@@ -1,6 +1,7 @@
 #include "gui/screens/Screens.h"
 
 #include "gui/popups/Popups.h"
+#include "gui/screens/plugin/PluginMidi.h"
 #include "gui/screens/plugin/PluginPresets.h"
 
 namespace gui::screens
@@ -49,5 +50,6 @@ void registerPopups(PopupRegistry& popups)
     popups::registerTrackScreenPopups(popups);
     popups::registerUtilityPopups(popups);
     registerPluginPresets(popups);
+    registerPluginMidi(popups);
 }
 } // namespace gui::screens

@@ -512,6 +512,10 @@ void EngineBridge::applyControl(Engine& e, const ControlMsg& m) noexcept
                 e.midi().setEnable(m.id == ControlId::MidiOutEnable, static_cast<midi_rt::Enable>(m.a), m.flag);
             break;
         case ControlId::MidiInChannel: e.midi().setInChannel(m.a, v); break;
+        case ControlId::MidiPluginIn:
+            e.midi().setPluginInput(m.a, m.b, v < 0 ? -1 : v / midi_rt::MidiStage::kPluginInPort,
+                                    v < 0 ? 0 : v % midi_rt::MidiStage::kPluginInPort);
+            break;
         case ControlId::MidiOutChannel: e.midi().setOutChannel(m.a, v); break;
         case ControlId::MidiSyncSource:
             e.midi().setSyncSource(static_cast<midi_rt::SyncSource>(v < 0 ? 0 : (v > 4 ? 4 : v)));

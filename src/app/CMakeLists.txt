@@ -12,7 +12,7 @@ app_module(app SOURCES Settings.cpp Bootstrap.cpp Document.cpp DevConsole.cpp En
                       views/track/Shared.cpp views/track/Sequence.cpp views/track/Effects.cpp views/track/FxKeys.cpp
                       views/track/Browse.cpp views/track/Motion.cpp views/track/Slices.cpp views/track/Lfo.cpp
                       views/track/TrackMisc.cpp views/track/Sampling.cpp views/track/Plugins.cpp
-                      views/track/PluginPage.cpp views/track/PluginFx.cpp
+                      views/track/PluginPage.cpp views/track/PluginMidi.cpp views/track/PluginFx.cpp
            DEPS deck::platform deck::bootmenu deck::runtime app::services app::edit app::params app::domain app::surface app::gui app::engine
                 app::midi app::sync app::audio app::plugin)
 # The release version (project() in the top CMakeLists.txt): UTILITY › INFORMATION › Version No. and the start-up log.

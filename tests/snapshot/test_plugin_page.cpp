@@ -10,6 +10,7 @@
 
 #include "deck/boards/sp16/Controls.h"
 #include "gui/popups/PluginSelectView.h"
+#include "gui/screens/plugin/PluginMidi.h"
 #include "gui/screens/plugin/PluginPresets.h"
 #include "gui/screens/plugin/PluginView.h"
 #include "gui/widgets/ContextBar.h"
@@ -22,6 +23,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <set>
 #include <string>
 #include <vector>
@@ -532,6 +534,113 @@ TEST_CASE("track menu: OPEN UI and the PLUGIN card open the plug-in page; the ca
     fx.tap(1088 + 80, 168 + 36);
     CHECK(fx.shell->current().id == "track.menu");
     CHECK(fx.list() != nullptr);
+}
+
+TEST_CASE("track menu: the MIDI IN card names the input and opens the MIDI IN panel: LEARN, FORGET, INPUT, CHANNEL, "
+          "MAPS",
+          "[snapshot][plugin][trackmenu][midi]")
+{
+    PageFixture fx;
+    gui::screens::PluginMidiView midi;
+    midi.hasPlugin = midi.live = true;
+    midi.plugin = "Bass Station";
+    midi.port = "KeyStep Pro";
+    midi.connected = true;
+    midi.channel = 3;
+    midi.ports = {"DIN", "KeyStep Pro"};
+    midi.params = {{"Cutoff", 74}, {"Reso", -1}, {"Drive", -1}, {"Env", 71}, {"Volume", -1}};
+    midi.maps = &fx.presets;
+    fx.views["plugin.midi"] = &midi;
+    const auto dump = [&](const char* name)
+    {
+        if (std::getenv("SNAPSHOT_DUMP") != nullptr)
+            snapshot::writePpm(snapshot::render(fx.dl), std::string(APP_ARTIFACT_DIR) + "/" + name + ".ppm");
+    };
+    REQUIRE(fx.shell->open("track.menu"));
+    fx.settle();
+    CHECK(fx.drew("MIDI IN : KeyStep Pro"));
+    CHECK(fx.drew("3")); // the channel, in the socket
+    dump("trackmenu-plugin-midi-in");
+    const auto card = gui::ModuleCard::rect(3); // right of FX2
+    fx.tap(card.x + card.w / 2, card.y + card.h / 2);
+    fx.tap(card.x + card.w / 2, card.y + card.h / 2);
+    REQUIRE(fx.shell->popupDepth() == 1);
+    for (const char* t : {"MIDI IN \xC2\xB7 Bass Station", "Cutoff", "CC 74", "CC 71", "KeyStep Pro", "CH 3",
+                          "INPUT\xE2\x80\xA6", "CHANNEL\xE2\x80\xA6", "LEARN", "FORGET", "FORGET ALL",
+                          "MAPS\xE2\x80\xA6", "2 LEARNED"})
+    {
+        INFO(t);
+        CHECK(fx.drew(t));
+    }
+    // Push learns the selected parameter; the app's view then says it waits.
+    fx.send(sp16::Control::Selector, Kind::Turn, 1);
+    fx.send(sp16::Control::SelectorPush, Kind::Press);
+    CHECK(fx.sentLast("plugin.midiLearn 1 0 0"));
+    midi.learning = 1;
+    fx.settle();
+    CHECK(fx.drew("LEARN\xE2\x80\xA6"));
+    CHECK(fx.drew("STOP LEARN"));
+    dump("plugin-midi-panel-learning");
+    fx.send(sp16::Control::SelectorPush, Kind::Press); // again: stop
+    CHECK(fx.sentLast("plugin.midiLearn -1 0 0"));
+    midi.learning = -1;
+
+    // FORGET acts on the selected parameter's controller (Cutoff, back at the top).
+    fx.send(sp16::Control::Selector, Kind::Turn, -1);
+    fx.send(hal::Control(sp16::Control::Selector), Kind::Turn, 0);
+    gui::PopupWidget* panel = fx.shell->topPopup();
+    REQUIRE(panel != nullptr);
+    panel->textKey(gui::TextKey::Right); // the actions: INPUT…
+    panel->textKey(gui::TextKey::Down);
+    panel->textKey(gui::TextKey::Down);
+    panel->textKey(gui::TextKey::Down); // FORGET
+    panel->textKey(gui::TextKey::Return);
+    CHECK(fx.sentLast("plugin.midiForget 0 0 0"));
+
+    // INPUT…: NONE and the connected ports, the current one checked; a choice sends its index.
+    panel->textKey(gui::TextKey::Up);
+    panel->textKey(gui::TextKey::Up);
+    panel->textKey(gui::TextKey::Up);
+    panel->textKey(gui::TextKey::Return);
+    fx.settle();
+    REQUIRE(fx.list() != nullptr);
+    CHECK(fx.drew("MIDI INPUT"));
+    CHECK(fx.drew("NONE"));
+    fx.send(sp16::Control::Selector, Kind::Turn, -1); // from KeyStep Pro to DIN
+    fx.send(sp16::Control::SelectorPush, Kind::Press);
+    CHECK(fx.sentLast("plugin.midiPort 0 0 0"));
+    REQUIRE(fx.shell->topPopup() == panel);
+
+    // CHANNEL…: ALL and 1–16.
+    panel->textKey(gui::TextKey::Down);
+    panel->textKey(gui::TextKey::Return);
+    fx.settle();
+    REQUIRE(fx.list() != nullptr);
+    CHECK(fx.drew("MIDI CHANNEL"));
+    CHECK(fx.drew("ALL"));
+    fx.send(sp16::Control::Selector, Kind::Turn, 2);
+    fx.send(sp16::Control::SelectorPush, Kind::Press);
+    CHECK(fx.sentLast("plugin.midiChannel 5 0 0"));
+
+    // MAPS…: the PRESETS browser over the MIDI MAP presets.
+    for (int k = 0; k < 4; ++k)
+        panel->textKey(gui::TextKey::Down);
+    panel->textKey(gui::TextKey::Return);
+    REQUIRE(fx.browser() != nullptr);
+    fx.send(sp16::Control::Back, Kind::Press);
+    REQUIRE(fx.shell->topPopup() == panel);
+    dump("plugin-midi-panel");
+
+    // BACK leaves the actions, then closes the panel; learning stops with it.
+    fx.send(sp16::Control::Back, Kind::Press);
+    fx.send(sp16::Control::Back, Kind::Press);
+    CHECK(fx.shell->popupDepth() == 0);
+    CHECK(fx.sentLast("plugin.midiLearn -1 0 0"));
+
+    // Without an input: the card says NONE and LEARN waits for one.
+    midi.port = {};
+    fx.settle();
+    CHECK(fx.drew("MIDI IN : NONE"));
 }
 
 TEST_CASE("track menu: SELECT PLUGIN opened while the scan runs lists the plug-ins once it has finished",

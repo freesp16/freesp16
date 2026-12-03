@@ -78,6 +78,12 @@ public:
         return (output ? out_ : in_)[static_cast<std::size_t>(which)];
     }
     void setInChannel(int track, int channel) noexcept;  // 0 = OFF, 1–16
+    // A PLUGIN track's live MIDI input per [scene][track] (app/MidiHost from Track::plugin.midiIn): hub slot `port`
+    // (−1 = none) and `channel` (1–16, 0 = every channel). Its notes play the track (and record on it), its CCs go
+    // to the message thread (EngineEvent::PluginCc), CC123 / CC120 end the track's notes; nothing it takes reaches
+    // the other tracks. MidiPluginIn packs port × kPluginInPort + channel.
+    static constexpr int kPluginInPort = 32;
+    void setPluginInput(int scene, int track, int port, int channel) noexcept;
     void setOutChannel(int track, int channel) noexcept; // 1–16
     int inChannel(int track) const noexcept { return inChannel_[static_cast<std::size_t>(track & (kTracksMask))]; }
     int outChannel(int track) const noexcept { return outChannel_[static_cast<std::size_t>(track & (kTracksMask))]; }
@@ -135,6 +141,7 @@ private:
     void handle(const DueEvent& d) noexcept;
     void realtime(const DueEvent& d) noexcept;
     void channelMessage(const MidiInEvent& e, int frame) noexcept;
+    bool pluginInput(const MidiInEvent& e, int frame) noexcept; // a PLUGIN track's input took it
     void note(const MidiInEvent& e, int frame) noexcept;
     void controlChange(int ch, int cc, int value, int frame) noexcept;
     void applyCc(int scene, int track, int cc, int value) noexcept;
@@ -166,6 +173,11 @@ private:
     bool clockWhileStopped_ = false;
     CcResend ccResend_ = CcResend::EveryTrigger;
     std::array<std::array<TxTrack, core::kTracks>, core::kScenes> tracks_ {};
+    struct PluginIn
+    {
+        std::int8_t port = -1, channel = 0;
+    };
+    std::array<std::array<PluginIn, core::kTracks>, core::kScenes> pluginIn_ {};
 
     // Runtime state.
     bool following_ = false, correctionInstalled_ = false;

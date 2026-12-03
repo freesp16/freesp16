@@ -10,7 +10,9 @@
 //              preferences, and through the bus the project's MIDI switches and channel maps) and compared with what
 //              was applied; only the differences are posted (Midi* ControlIds through the engine bridge, the port
 //              routing to the PortManager, a port re-attached when its IN switch or CLOCK OFFSET changed). Undo,
-//              project open and the UTILITY screens all land here the same way.
+//              project open and the UTILITY screens all land here the same way. A PLUGIN track's MIDI IN
+//              (Track::plugin.midiIn) names its port: the slot of the input port of that name, none while it is not
+//              connected (it plays again when it comes back).
 //   sync       SYNC SOURCE: INTERNAL | MIDI CLOCK on SYNC PORT p (1 = DIN, 2 = USB, ≥ 3 a further port) | PRO DJ
 //              LINK (the listener runs only then; MASTER PLAYER and SYNC SETTING follow pdjl.master / pdjl.syncMode) |
 //              AUDIO IN (v2, midi.syncSource 3: the beat tracker's thread runs only then; AUDIO IN OFFSET follows
@@ -33,6 +35,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace deck::base::threads
@@ -79,6 +82,9 @@ public:
     const std::array<std::optional<Slot>, kSlots>& slots() const noexcept { return slots_; }
     // MIDI PORTS / SYNC SOURCE: the port names by slot ("" = a free slot), trailing free slots left out.
     std::vector<std::string> portNames() const;
+    // The connected input ports' names in slot order (a PLUGIN track's MIDI IN choices) and the slot of one (−1: none).
+    std::vector<std::string> inputNames() const;
+    int inputSlot(std::string_view name) const;
     midi::PortManager& ports() noexcept { return *ports_; }
     pdjl::ProDjLinkListener& proDjLink() noexcept { return *pdjl_; }
     AudioBeatSync& audioSync() noexcept { return *audio_; }
@@ -107,6 +113,8 @@ public:
         bool audioSync = false;
         int audioOffsetMs = 0;
         int audioSource = 0; // AUDIO IN SOURCE (sync.audioSource): the engine's input tap
+        // PLUGIN tracks' MIDI IN per [scene][track]: ControlId::MidiPluginIn's value (−1 = none).
+        std::array<std::array<int, core::kTracks>, core::kScenes> pluginIn {};
         friend bool operator== (const Config&, const Config&) noexcept;
     };
     Config wanted() const;
