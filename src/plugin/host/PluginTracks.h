@@ -90,6 +90,9 @@ public:
     bool failed(int scene, int track) const noexcept;
     bool busy() const noexcept; // slots still being taken down
     adapters::PluginInstrument* node(int scene, int track) noexcept;
+    // The slot's plug-in: the live instance, else the one replace() brings in (inited, not active: it waits for the
+    // live one to come down); null: neither.
+    clap::Instance* instance(int scene, int track) noexcept;
     // The slot's state: the live instance's (saved now, with the edits still queued) or the stored bytes.
     base::Result<std::vector<std::byte>> state(int scene, int track);
     // What a save would record for the slot now, without writing it (a render's copy): a live plug-in that changed is

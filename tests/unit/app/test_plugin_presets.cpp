@@ -308,6 +308,46 @@ TEST_CASE("plugin presets: a bundled preset loads on a fresh instance as one und
     fs::remove_all(rig.dir);
 }
 
+TEST_CASE("plugin presets: the list follows a load while the swap is under way; the next load chains on it",
+          "[app][plugin][presets]")
+{
+    Rig rig;
+    auto host = rig.host();
+    Page page(*rig.bus, *host);
+    makePlugin(*rig.bus, rig.engine, 0, kSynth);
+    std::uint32_t now = 0;
+    host->frame(now, 0, -1);
+    engine::notes::LiveNote held;
+    held.velocity = 100;
+    held.key = 60;
+    REQUIRE(rig.engine.bridge().postNote(held));
+    rig.blocks(); // a note sounds: the old instance lets go only at its next block
+    std::uint64_t token = 0;
+    auto items = listOf(page.source(), token);
+    const int pad = indexOf(items, "Soft Pad");
+    REQUIRE(pad >= 0);
+    std::string why;
+    REQUIRE(page.source().load(token, static_cast<std::size_t>(pad), why));
+    REQUIRE_FALSE(host->tracks().live(0, 0)); // the old instance has not let go yet (no block)
+
+    // The PRESETS browser lists again at once: the preset it loaded, current.
+    gui::PresetInfo info;
+    REQUIRE(page.source().info(info));
+    CHECK(info.name == "Soft Pad");
+    items = listOf(page.source(), token);
+    CHECK(items[static_cast<std::size_t>(indexOf(items, "Soft Pad"))].current);
+
+    // ‹ › again before the swap finished: the next preset replaces the one still waiting.
+    const int init = indexOf(items, "Init");
+    REQUIRE(init >= 0);
+    REQUIRE(page.source().load(token, static_cast<std::size_t>(init), why));
+    settle(rig, *host, now);
+    REQUIRE(host->tracks().live(0, 0));
+    CHECK(rig.slot().mark.name == "Init");
+    CHECK(live(*host).value(sp16example::Attack) == 5.0);
+    fs::remove_all(rig.dir);
+}
+
 TEST_CASE("plugin presets: a user preset keeps a queued turn; other tracks and projects find it; REPLACE; undo",
           "[app][plugin][presets][user]")
 {

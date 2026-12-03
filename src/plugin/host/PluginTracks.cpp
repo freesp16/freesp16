@@ -66,6 +66,14 @@ adapters::PluginInstrument* PluginTracks::node(int scene, int track) noexcept
     return valid(scene, track) ? at(scene, track).node : nullptr;
 }
 
+clap::Instance* PluginTracks::instance(int scene, int track) noexcept
+{
+    if (! mounted(scene, track))
+        return nullptr;
+    Slot& s = at(scene, track);
+    return s.phase == Phase::Live ? &s.node->instance() : s.waiting.get();
+}
+
 base::Result<void> PluginTracks::mount(int scene, int track, const std::string& path, const std::string& pluginId,
                                        std::span<const std::byte> state, bool bypass)
 {

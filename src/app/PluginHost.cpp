@@ -435,12 +435,7 @@ class PluginHost::TrackSlot final : public PresetSlot
 {
 public:
     TrackSlot(PluginHost& host, int scene, int track) : host_(host), scene_(scene), track_(track) {}
-    plugin::clap::Instance* instance() override
-    {
-        auto& t = host_.tracks_;
-        auto* node = t.live(scene_, track_) ? t.node(scene_, track_) : nullptr;
-        return node != nullptr ? &node->instance() : nullptr;
-    }
+    plugin::clap::Instance* instance() override { return host_.tracks_.instance(scene_, track_); }
     std::string presetRef() const override
     {
         return host_.bus_.project()
@@ -581,7 +576,8 @@ base::Result<void> PluginHost::commitFxPreset(int scene, int engineSlot, std::ve
 
 std::unique_ptr<PresetSlot> PluginHost::presetSlot(int scene, int track)
 {
-    if (scene < 0 || scene >= core::kScenes || track < 0 || track >= core::kTracks || ! tracks_.live(scene, track))
+    if (scene < 0 || scene >= core::kScenes || track < 0 || track >= core::kTracks ||
+        tracks_.instance(scene, track) == nullptr)
         return nullptr;
     return std::make_unique<TrackSlot>(*this, scene, track);
 }
@@ -607,7 +603,7 @@ base::Result<void> PluginHost::commitPreset(int scene, int track, std::vector<st
     auto& m = mounted_[static_cast<std::size_t>(scene)][static_cast<std::size_t>(track)];
     const auto& plugin =
         bus_.project().scenes[static_cast<std::size_t>(scene)].tracks[static_cast<std::size_t>(track)].plugin;
-    if (m.id.empty() || m.failed || plugin.id != m.id || ! tracks_.live(scene, track) || fresh == nullptr ||
+    if (m.id.empty() || m.failed || plugin.id != m.id || tracks_.instance(scene, track) == nullptr || fresh == nullptr ||
         fresh->info().id != m.id)
         return R::failure("The plug-in changed");
     const std::string beforeId = keep(before), afterId = keep(after);

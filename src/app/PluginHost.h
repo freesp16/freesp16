@@ -147,8 +147,9 @@ public:
     plugin::host::PluginFxSlots& fx() noexcept { return fx_; } // PLUGIN FX slots (engine::fxbank slot order)
     const std::string& lastError() const noexcept { return lastError_; }
 
-    // PRESETS: the library and the slot of (scene, track)'s PLUGIN instrument (null: no live plug-in there). The slot
-    // acts on whatever that track holds when it is used: callers check the plug-in is still the one they listed.
+    // PRESETS: the library and the slot of (scene, track)'s PLUGIN instrument (null: no plug-in running there; one a
+    // preset load is bringing in counts, so the list follows the load at once). The slot acts on whatever that track
+    // holds when it is used: callers check the plug-in is still the one they listed.
     const PluginPresets& presets() const noexcept { return presets_; }
     std::unique_ptr<PresetSlot> presetSlot(int scene, int track);
     // The same for the PLUGIN FX slot `slot` (FxSlot order: FX1, FX2, SEND, MASTER) of `track` (inserts) in `scene`.
