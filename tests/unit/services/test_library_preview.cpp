@@ -113,6 +113,44 @@ TEST_CASE("lib.preview: a focus stabs at once, fast scrolling still plays, settl
     CHECK(f.preview.ownedBuffers() == 0); // the full slice the engine let go of is freed too
 }
 
+TEST_CASE("lib.preview: a fast scroll keeps sounding — a decode in flight is not cancelled, the newest lands",
+          "[library][preview]")
+{
+    Fixture f;
+    const auto a = writeSample(f.tmp / "a.wav", 44100 * 40, 100);
+    const auto b = writeSample(f.tmp / "b.wav", 44100 * 40, 200);
+    const auto c = writeSample(f.tmp / "c.wav", 44100 * 40, 300);
+    const auto d = writeSample(f.tmp / "d.wav", 44100 * 40, 400);
+
+    // The storm: a detent every 30 ms, the tick 20 ms into it (the debounce) starts the slice, and it lands —
+    // the next focus does not kill a decode in flight (the old behavior left the whole scroll silent).
+    int at = 0;
+    int plays = 0;
+    for (const auto& file : {a, b, c, d, a, b})
+    {
+        f.preview.focus(file);
+        f.now = at + 20;
+        f.preview.tick();
+        f.workers.drain();
+        at += 30;
+        if (f.engine.installed != nullptr && f.preview.playing() == file)
+            ++plays;
+    }
+    CHECK(plays >= 5); // the scroll was audible throughout, not silent until a folder change
+
+    // Leaving to the folder stops; coming back plays the focused file again.
+    f.preview.focus({}); // a folder: stops the preview
+    f.workers.drain();
+    CHECK(f.engine.installed == nullptr);
+    f.now = at + 100;
+    f.preview.focus(c);
+    f.now = at + 130; // the debounce passes
+    f.preview.tick();
+    f.workers.drain();
+    REQUIRE(f.preview.playing() == c);
+    REQUIRE(f.engine.installed != nullptr);
+}
+
 TEST_CASE("lib.preview: PREVIEW off is silent, switching it on plays at once; pooled, folders, damaged files",
           "[library][preview]")
 {

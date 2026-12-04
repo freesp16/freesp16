@@ -53,7 +53,11 @@ void PreviewService::focus(const fs::path& file)
     if (file == focused_ && pending_)
         return;
     focused_ = file;
-    supersede();
+    // An in-flight slice decode KEEPS RUNNING: a fast scroll moves faster than decodes finish, and cancelling
+    // each one leaves the scroll silent. The flight's completion publishes only when it is still the newest
+    // (the inFlight_ identity), so a stale decode never overrides a newer stab.
+    if (! isFile(file))
+        supersede(); // a folder / none: whatever decodes would play a file the cursor already left
     sliced_ = false; // the stab of the previous focus is not this one's
     pending_ = enabled_ && isFile(file);
     focusAt_ = now();
