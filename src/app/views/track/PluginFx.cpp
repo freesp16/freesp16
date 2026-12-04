@@ -243,7 +243,9 @@ const gui::popups::FxPluginSelectView* PluginFx::fillSelect()
                     continue;
                 for (const auto& p : f.plugins)
                 {
-                    if (! p.usable() || ! p.info.effect || ! declaresEffect(p.info.features))
+                    // An instrument never lands in an FX slot, even one that declares audio-effect as well: its
+                    // engine is built for the note role and can hold the audio thread in the effect's process.
+                    if (! p.usable() || ! p.info.effect || p.info.instrument || ! declaresEffect(p.info.features))
                         continue;
                     if (std::any_of(owned_.begin(), owned_.end(), [&](const Owned& o) { return o.id == p.info.id; }))
                         continue; // the first binary that has it, as the scanner's plugin() lookup

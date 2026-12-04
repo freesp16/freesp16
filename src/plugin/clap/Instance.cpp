@@ -92,12 +92,15 @@ base::Result<std::unique_ptr<Instance>> Instance::create(DsoRegistry& registry, 
     info.instrument = hasFeature(*desc, CLAP_PLUGIN_FEATURE_INSTRUMENT) || ! info.effect;
     if (inst->plugin_ == nullptr)
         return base::Result<std::unique_ptr<Instance>>::failure("The plug-in could not be created", info.id);
+    // The role is known from the descriptor before the plug-in's init runs: an instrument must not initialize in the
+    // effect's role at all — its engine starts inside init and can hold the audio thread in the effect's process.
+    if (role == Role::Effect && (! info.effect || info.instrument))
+        return base::Result<std::unique_ptr<Instance>>::failure(
+            "Not an audio effect", info.id + (info.instrument ? " (an instrument)" : ""));
     if (inst->plugin_->init == nullptr || ! inst->plugin_->init(inst->plugin_))
         return base::Result<std::unique_ptr<Instance>>::failure("The plug-in failed to start", info.id);
     inst->inited_ = true;
     inst->queryExtensions();
-    if (role == Role::Effect && ! info.effect)
-        return base::Result<std::unique_ptr<Instance>>::failure("Not an audio effect", info.id);
     if (auto ports = inst->queryPorts(); ! ports)
         return ports.error();
     inst->queryNotePorts();
