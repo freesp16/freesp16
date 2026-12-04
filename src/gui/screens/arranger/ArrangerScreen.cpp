@@ -116,7 +116,7 @@ public:
         m.columns = kColumns;
         m.rows = rowCount();
         m.terminal = true;
-        m.terminalText = "END OF ARRANGEMENT";
+        m.terminalText = "\x2B ADD PATTERN"; // the terminal row is the add button (tap: appends the current pattern)
         focus_ = std::clamp(focus_, 0, m.rows);
         m.focused = focus_;
         m.playing = playingRow();
@@ -216,6 +216,9 @@ public:
         case sp16::Control::SelectorPush:
             if (state.shift)
                 startFromFocus();
+            else if (focus_ >= rowCount()
+                     && host_->command({"arranger.append", 0 /*SCENE*/, state.scene - 1}))
+                focus_ = rowCount(); // the ADD PATTERN row: the append lands, the focus moves onto the new row
             else if (host_->command({"arranger.insertCurrent", focus_}))
                 ++focus_; // UI-303: the focus stays on the row it was on
             return true;
@@ -509,6 +512,20 @@ private:
         if (e.value != touch::kDown)
             return true;
         const auto m = model(ctx.nowMs);
+        // The terminal row is ADD PATTERN: it appends the current scene / pattern as the next row (UI-302).
+        if (m.terminal)
+        {
+            const auto rr = DataTable::terminalRect(m);
+            const float x = touch::x(e), y = touch::y(e);
+            if (x >= rr.x && x < rr.right() && y >= rr.y && y < rr.bottom())
+            {
+                // The appended row is the screen's current scene / pattern (the state the arranger shows).
+                if (host_->command({"arranger.append", 0 /*SCENE*/, host_->state().scene - 1}))
+                    focus_ = m.rows; // the new row
+                moved(ctx.nowMs);
+                return true;
+            }
+        }
         const int r = DataTable::rowAt(m, touch::x(e), touch::y(e));
         if (r < 0)
             return false;

@@ -54,5 +54,7 @@ public:
     static int scrollFor(int focused, int first, int count, int visible) noexcept;
     // The row under canvas point y (−1 = none).
     static int rowAt(const DataTableModel&, float x, float y) noexcept;
+    // The terminal row's rect (its slot, whether or not it is scrolled into view).
+    static RectF terminalRect(const DataTableModel& m) noexcept;
 };
 } // namespace gui

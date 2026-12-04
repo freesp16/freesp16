@@ -93,6 +93,12 @@ int DataTable::scrollFor(int focused, int first, int n, int visible) noexcept
     return std::clamp(first, 0, n - visible);
 }
 
+RectF DataTable::terminalRect(const DataTableModel& m) noexcept
+{
+    const int slot = m.rows - m.first; // the terminal row's visible slot
+    return {m.panel.x, m.panel.y + m.headerH + static_cast<float>(slot) * m.rowH, m.panel.w, m.rowH};
+}
+
 int DataTable::rowAt(const DataTableModel& m, float x, float y) noexcept
 {
     const float top = m.panel.y + m.headerH;
