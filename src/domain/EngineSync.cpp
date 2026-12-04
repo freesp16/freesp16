@@ -145,7 +145,17 @@ void EngineSync::apply(const edit::ChangeSet& changes, const model::Project& pro
             return;
         }
     for (const auto& c : changes.params())
+    {
+        // TYPE is structural for the engine (the voice bank, the note routing, the record gates): a retyped
+        // track needs its scene installed again, or the engine keeps the old type — the pads play the old
+        // track's behavior and nothing is written (the retyped-MIDI-track bug).
+        if (c.id == params::ParamId::TrackType && c.scope.track.valid())
+        {
+            installScene(project, c.scope.scene.value());
+            continue;
+        }
         sendParam(project, c);
+    }
     // Structural changes: each scene image / pattern once per set, however many changes name it.
     std::uint16_t scenes = 0, motions = 0, samplesAll = 0;
     std::array<std::uint64_t, core::kScenes> patterns {};

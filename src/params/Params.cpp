@@ -533,10 +533,24 @@ bool set(model::Project& project, ParamId id, core::Scope scope, double value) n
     case ParamScope::Scene:
         return scope.scene.valid() && set(project.scenes[static_cast<std::size_t>(scope.scene.value())], id, value);
     case ParamScope::Track:
-        return scope.scene.valid() && scope.track.valid()
-               && set(project.scenes[static_cast<std::size_t>(scope.scene.value())]
-                          .tracks[static_cast<std::size_t>(scope.track.value())],
-                      id, value);
+    {
+        const bool ok = scope.scene.valid() && scope.track.valid()
+                        && set(project.scenes[static_cast<std::size_t>(scope.scene.value())]
+                                   .tracks[static_cast<std::size_t>(scope.track.value())],
+                               id, value);
+        // A track that becomes a note track (MIDI / AS-1 / PLUGIN) defaults its MUTE MODE to STEPS — muting it
+        // stops its steps, the notes, rather than gating the output the sound comes from. A sample / THRU track
+        // returns to STOP SOUND. (A project's stored value is restored raw and keeps whatever was saved.)
+        if (ok && id == ParamId::TrackType && scope.scene.valid() && scope.track.valid())
+        {
+            auto& track = project.scenes[static_cast<std::size_t>(scope.scene.value())]
+                              .tracks[static_cast<std::size_t>(scope.track.value())];
+            const bool note = track.type == model::TrackType::Midi || track.type == model::TrackType::As1 ||
+                              track.type == model::TrackType::Plugin;
+            track.muteMode = note ? model::MuteMode::Steps : model::MuteMode::Sound;
+        }
+        return ok;
+    }
     }
     return false;
 }

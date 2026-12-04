@@ -45,6 +45,10 @@ std::unique_ptr<Command> SetParam::inverse(const model::Project& before) const
     const auto old = params::getRaw(before, id_, scope_);
     if (! old)
         return nullptr; // the scope does not fit: apply() changes nothing
+    // TYPE restores through the plain set: the companion MUTE-MODE default (a note track's STEPS) then follows
+    // the restored type exactly, and the undo round-trips to the start.
+    if (id_ == params::ParamId::TrackType)
+        return std::make_unique<SetParam>(id_, scope_, *old, coalesce_);
     return raw(id_, scope_, *old, coalesce_);
 }
 
