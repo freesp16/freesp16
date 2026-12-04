@@ -585,8 +585,12 @@ TrackLook Performer::track(int scene, int track) const noexcept
     const auto& t = trackAt(bus_.project(), scene, track);
     TrackLook l;
     l.colour = wrap(t.colour, core::kTracks);
-    l.muted = t.mute;
-    l.soloed = t.solo;
+    // The pattern's MUTE row mutes as much as the track's own MUTE: the pads read the effective state.
+    const auto& pattern = bus_.project().scenes[static_cast<std::size_t>(wrap(scene, core::kScenes))]
+                              .patterns[static_cast<std::size_t>(wrap(currentPattern(), core::kPatterns))];
+    const auto at = static_cast<std::size_t>(wrap(track, core::kTracks));
+    l.muted = t.mute || pattern.trackMutes[at];
+    l.soloed = t.solo || pattern.trackSolos[at];
     l.hasContent = t.type != model::TrackType::Sample || ! t.playback.sample.empty();
     l.noteTrack = t.type == model::TrackType::Midi || t.type == model::TrackType::As1 || t.type == model::TrackType::Plugin;
     return l;
@@ -594,8 +598,10 @@ TrackLook Performer::track(int scene, int track) const noexcept
 
 bool Performer::anySolo(int scene) const noexcept
 {
-    const auto& tracks = bus_.project().scenes[static_cast<std::size_t>(wrap(scene, core::kScenes))].tracks;
-    return std::any_of(tracks.begin(), tracks.end(), [](const model::Track& t) { return t.solo; });
+    const auto& sc = bus_.project().scenes[static_cast<std::size_t>(wrap(scene, core::kScenes))];
+    const auto& pattern = sc.patterns[static_cast<std::size_t>(wrap(currentPattern(), core::kPatterns))];
+    return std::any_of(sc.tracks.begin(), sc.tracks.end(), [](const model::Track& t) { return t.solo; }) ||
+           std::any_of(pattern.trackSolos.begin(), pattern.trackSolos.end(), [](bool s) { return s; });
 }
 
 std::uint16_t Performer::patternContent(int scene) const noexcept
