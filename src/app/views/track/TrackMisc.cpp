@@ -129,15 +129,18 @@ void registerTrackMisc(UiRouter& r, Shared& sh)
         part->channels.out = part->sh.project().midi.output.channels;
         return static_cast<const void*>(&part->channels);
     });
+    // SELECT CH: the stock's MIDI CH is one channel per track, TX and RX alike — the keyboard on that channel
+    // both plays the track and records into it. (UTILITY's CHANNEL MAPPING keeps the separate IN mapping.)
     r.addCommand("midi.outChannel", [part](const gui::UiCommand& c) {
         const int t = c.a & (core::kTracks - 1);
         if (c.b < 1 || c.b > core::kMidiChannels)
             return false;
-        auto next = part->sh.project().midi.output;
-        if (next.channels[static_cast<std::size_t>(t)] == c.b)
+        auto next = part->sh.project().midi;
+        if (next.output.channels[static_cast<std::size_t>(t)] == c.b && next.input.channels[static_cast<std::size_t>(t)] == c.b)
             return false;
-        next.channels[static_cast<std::size_t>(t)] = c.b;
-        part->sh.bus().execute(edit::makeSetValue("MIDI CHANNEL", domain::midiOutValue(), std::move(next),
+        next.output.channels[static_cast<std::size_t>(t)] = c.b;
+        next.input.channels[static_cast<std::size_t>(t)] = c.b;
+        part->sh.bus().execute(edit::makeSetValue("MIDI CHANNEL", domain::midiValue(), std::move(next),
                                                   edit::Coalesce::No));
         return true;
     });

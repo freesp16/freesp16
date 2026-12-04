@@ -100,6 +100,14 @@ inline edit::ExchangeSlot<model::MidiPortSettings> midiOutValue() noexcept
             {edit::Structure::MidiSettings, core::Scope::project(), {}}};
 }
 
+// The whole MIDI settings block (IN and OUT together): the track's SELECT CH writes both, the stock's MIDI CH
+// is one channel per track used in both directions.
+inline edit::ExchangeSlot<model::MidiSettings> midiValue() noexcept
+{
+    return {[](model::Project& p, const edit::StructuralChange&) noexcept -> model::MidiSettings& { return p.midi; },
+            {edit::Structure::MidiSettings, base::Scope::project(), {}}};
+}
+
 inline edit::ExchangeSlot<model::Track> trackValue(int scene, int track) noexcept
 {
     return edit::trackSlot(core::SceneIndex {scene & (core::kScenes - 1)}, core::TrackIndex {track & (core::kTracks - 1)});
