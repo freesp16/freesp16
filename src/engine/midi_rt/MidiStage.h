@@ -37,6 +37,7 @@
 #include "engine/midi_rt/MidiWire.h"
 #include "engine/midi_rt/OutScheduler.h"
 #include "engine/midi_rt/TxTrack.h"
+#include "engine/notes/TrackSettings.h"
 
 #include <array>
 #include <cstdint>

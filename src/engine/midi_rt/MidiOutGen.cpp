@@ -128,6 +128,8 @@ void MidiStage::trackOut(const BlockContext& ctx, std::uint32_t ports) noexcept
         const int t = e.track;
         if (! (mask >> t & 1u))
             continue;
+        if (e.source == notes::NoteSource::Midi)
+            continue; // no soft-thru: a note that came in over MIDI is not re-sent (the sequencer's notes are)
         if (e.kind == notes::NoteKind::AllOff || e.kind == notes::NoteKind::Choke)
         {
             outSched_.trackNotesOff(t);

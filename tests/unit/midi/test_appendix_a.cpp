@@ -207,6 +207,40 @@ TEST_CASE("A.1 MIDI OUT channel per track: CH1-16 (TRACK MENU > SELECT CH)")
     CHECK(r.midi().outChannel(2) == 1);
 }
 
+// TRK-INS: a note on a NOTE track's (MIDI / AS-1) channel plays and records onto that track — the user's
+// SELECT CH = the keyboard's channel, REC + PLAY, the notes land from the first pass. And no echo: the note is
+// not re-sent out of the ports it came from.
+TEST_CASE("A.1 MIDI IN on a NOTE track's channel: the note plays and records onto the track, no echo")
+{
+    Rig r;
+    r.setType(0, model::TrackType::Midi); // TRACK 1: MIDI, its channel is 14
+    r.midi().setInChannel(0, 14);
+    r.midi().setOutChannel(0, 14);
+    r.play();
+    r.e->sequencer().setRecordArmed(true);
+    r.blocks(2);
+
+    noteIn(r, 13, 69); // channel 14 (0-based 13), key 69
+    r.blocks(2);
+    noteIn(r, 13, 69, 0); // the release
+    r.blocks(2);
+
+    const auto heard = r.heard(0);
+    REQUIRE(heard.size() == 2); // On and Off reached the track
+    CHECK(heard[0].e.source == engine::notes::NoteSource::Midi);
+    CHECK(heard[0].e.semitones == 69 - 60); // the distance from NOTE 1 (60)
+
+    // Two events, as for a gated pad: the On writes the note's start, the Off its length.
+    const auto recorded = r.events(engine::EngineEvent::Kind::RecordedNote);
+    REQUIRE(recorded.size() == 2);
+    CHECK(recorded[0].track == 0);
+    CHECK(recorded[0].note == 69); // the note's own key is stored
+    CHECK(recorded[1].noteLength >= 0);
+
+    CHECK(r.sent(0x90).empty()); // no echo: the live note is not re-sent out
+    CHECK(r.sent(0x80).empty());
+}
+
 TEST_CASE("A.1 SYNC SOURCE SELECT: INTERNAL / PRO DJ LINK / DIN MIDI / USB MIDI")
 {
     Rig r;

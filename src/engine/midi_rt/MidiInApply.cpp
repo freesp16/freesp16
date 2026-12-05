@@ -262,6 +262,22 @@ void MidiStage::note(const MidiInEvent& e, int frame) noexcept
                             static_cast<std::uint8_t>(vel), semis))
             ++notesIn_;
     };
+    // A note on a NOTE track's channel (MIDI / AS-1 / PLUGIN) plays and records onto that track: the note's own
+    // key (the recorder stores it), the semitones its distance from the track's NOTE 1 (the router counts from
+    // NOTE 1). The sample triggers below are the stock's note mapping and stay as they are.
+    {
+        auto& router = engine_->router();
+        const int scene = router.scene();
+        for (int t = 0; t < base::kTracks; ++t)
+        {
+            if (inChannel_[static_cast<std::size_t>(t)] != ch + 1)
+                continue;
+            const auto& s = router.settings(scene, t);
+            if (! notes::isNoteTrack(s.type))
+                continue;
+            play(t, key - s.midiNote1);
+        }
+    }
     if (key < kTrackNotes) // notes 0–15, any channel → track n + 1 (SAMPLE only)
     {
         if (trackIs(key, true))
