@@ -99,10 +99,11 @@ void PreviewService::tick()
         pending_ = false;
         start(focused_, true); // the stab: the slice lands within one detent, the scroll hears every file
     }
-    else if (! pending_ && sliced_ && playing_ == focused_ && now() - focusAt_ >= kSettleMs)
+    else if (! pending_ && sliced_ && now() - focusAt_ >= kSettleMs)
     {
         sliced_ = false;
-        start(focused_, false); // the focus settled: the full slice replaces the stab (it keeps playing meanwhile)
+        // The focus settled: the full slice replaces the stab — or a stale stab that outlived it on the slot.
+        start(focused_, false);
     }
     std::erase_if(owned_, [](const dsp::SampleBuffer* b) {
         if (b->refs.load(std::memory_order_acquire) != 0)
@@ -151,9 +152,16 @@ void PreviewService::start(const fs::path& file, const bool slice)
             if (alive.expired() || ! out->decoded)
                 return;
             auto& r = *out->decoded;
-            if (cancel->load() || inFlight_ != cancel)
-                return; // superseded: the buffer (refs 0, never published) is freed with `out`
-            inFlight_.reset();
+            if (cancel->load())
+                return; // a folder / stop: whatever it decoded would play a file the cursor already left
+            // A superseded SLICE still plays into an unclaimed slot: on the unit a decode is slower than the
+            // detents, and dropping every stale one leaves the scroll silent until it ends. The stab is a second
+            // at most, and the focused file's own land (or the settle upgrade) takes the slot back. A stale FULL
+            // slice and a stale stab over a claimed slot keep their drop.
+            if (inFlight_ != cancel && (! slice || (! playing_.empty() && playing_ != file)))
+                return; // superseded: a full slice always, a stab only over a claimed slot
+            if (inFlight_ == cancel)
+                inFlight_.reset(); // only the current flight's completion retires it (a stale stab leaves it)
             if (! r)
             {
                 if (onError)

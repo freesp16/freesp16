@@ -344,3 +344,21 @@ TEST_CASE("apply stages every lamp control on the panel and commits once")
     CHECK(panel.lamps.count(sp16::Control::Knob1) == 0); // no lamp
     CHECK(panel.lamps.count(sp16::Control::BarPosition2) == 1);
 }
+
+TEST_CASE("probe: a muted MIDI track (MUTE MODE STEPS) dims its pads in the SCALE mode")
+{
+    Rig r;
+    r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType,
+                                                   core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {3}), 2.0));
+    CHECK(r.bus.project().scenes[0].tracks[3].muteMode == model::MuteMode::Steps);
+    r.perf.setSelected(3);
+    r.perf.setPadMode(domain::PadMode::Scale);
+    r.perf.toggleMute(0, 3);
+    auto f = r.frame();
+    int lit = 0;
+    for (int pad = 1; pad <= 16; ++pad)
+        if (f[sp16::pad(pad)].mode != LampMode::Off)
+            ++lit;
+    CHECK(lit > 0);
+    CHECK(lit < 16); // a muted track's pads are not all lit
+}

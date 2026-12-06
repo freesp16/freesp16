@@ -75,20 +75,21 @@ TEST_CASE("lib.preview: a focus stabs at once, fast scrolling still plays, settl
     CHECK(f.engine.installed->frames == 44100); // the first second only
     CHECK(f.preview.playing() == a);
 
-    // A decode in flight is cancelled by the next focus; the scrolled-to file still plays its own stab.
+    // A decode in flight keeps running: the scrolled-to file plays its own stab, and a stale slice plays only into
+    // an unclaimed slot (b's short decode lands last here, so c's stale stab is dropped over b's claim).
     f.preview.focus(c);
     f.now = 125;
-    f.preview.tick(); // c's decode starts (never drained: b's focus cancels it)
+    f.preview.tick(); // c's decode starts
     f.preview.focus(b);
     f.now = 150;
     f.preview.tick();
     f.workers.drain();
-    REQUIRE(f.engine.plays == 2);
-    CHECK(f.engine.installed->frames == 2000); // b is whole already: no settle-upgrade follows
+    REQUIRE(f.engine.plays == 2); // a's stab, then b's; c's stale stab never claimed the slot back
+    CHECK(f.engine.installed->frames == 2000); // b owns the slot; b is whole: no settle-upgrade follows
     f.now = 500;
     f.preview.tick();
     f.workers.drain();
-    CHECK(f.engine.plays == 2);
+    CHECK(f.engine.plays == 2); // no settle for b: it is whole already
 
     // Settled on a long file: the full slice replaces the stab, exactly once.
     f.preview.focus(a);
@@ -206,4 +207,35 @@ TEST_CASE("lib.preview: PREVIEW off is silent, switching it on plays at once; po
     CHECK(f.preview.playing().empty());
     f.preview.tick();
     CHECK(f.preview.ownedBuffers() == 0);
+}
+
+TEST_CASE("lib.preview: decodes slower than the detents still stab every file (the unit's stick)")
+{
+    Fixture f;
+    const auto a = writeSample(f.tmp / "a.wav", 44100 * 40, 100);
+    const auto b = writeSample(f.tmp / "b.wav", 44100 * 40, 200);
+    const auto c = writeSample(f.tmp / "c.wav", 44100 * 40, 300);
+
+    // A detent every 30 ms, the tick starting each slice; NO drain between them (a decode outlasts the scroll).
+    // Each landed slice publishes its own stab — the scroll is audible throughout, not silent until its end.
+    for (const auto& file : {a, b, c})
+    {
+        f.preview.focus(file);
+        f.now += 20;
+        f.preview.tick();
+    }
+    f.workers.drain();
+    CHECK(f.engine.plays >= 2); // the scroll was audible: b's slice took the empty slot, c's own land followed
+    CHECK(f.preview.playing() == c); // the focused file owns the slot in the end
+    // The settle upgrade takes the slot back even from a stale stab: the full slice of the focused file.
+    f.now += 300;
+    f.preview.tick();
+    f.workers.drain();
+    REQUIRE(f.engine.installed->frames == 44100 * 30);
+    // Leaving to the folder still stops (a cancelled decode never publishes).
+    f.preview.focus({});
+    f.workers.drain();
+    f.now += 100;
+    f.preview.tick();
+    CHECK(f.engine.installed == nullptr);
 }
