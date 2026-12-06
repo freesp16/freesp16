@@ -1,10 +1,12 @@
 // The BROWSE preview's feed (LIB-011, UID-677; ported from v1 services/library/PreviewService without the engine):
 // a focus on a file plays at once — a kDebounceMs debounce merely merges fast scrolling into one detent. What is
 // decoded first is only the first kScrollSeconds, quick enough to land inside one scroll detent, so every file stabs
-// even on a fast scroll; when the focus settles for kSettleMs the full first 30 s are decoded and the preview restarts
-// complete (a file shorter than the slice is whole already, no upgrade). Or the pool's buffer is used when the file is
-// resident at the engine rate. Either way the buffer goes to `onPlay`, which the composition root wires to the
-// engine's preview slot (engine/voice/PreviewVoice; installing it starts one playback, fading the previous one out).
+// even on a fast scroll; when the focus settles for kSettleMs the full first 30 s are decoded, and it replaces the
+// stab exactly when the stab has played through its second — the full slice starts at the file's 0, so the two meet
+// seamlessly and the upgrade is never a restart (a file shorter than the slice is whole already, no upgrade). Or the
+// pool's buffer is used when the file is resident at the engine rate. Either way the buffer goes to `onPlay`, which
+// the composition root wires to the engine's preview slot (engine/voice/PreviewVoice; installing it starts one
+// playback, fading the previous one out).
 // A new focus cancels an in-flight decode; stop() and PREVIEW off call onPlay(nullptr). Switching PREVIEW on plays the
 // focused file once, at once.
 //
@@ -62,6 +64,7 @@ private:
     void publish(const std::filesystem::path&, const dsp::SampleBuffer*);
     double now() const;
     void supersede() noexcept;
+    void dropFull() noexcept;
 
     SamplePool& pool_;
     Workers& workers_;
@@ -72,6 +75,9 @@ private:
     double focusAt_ = 0;
     bool pending_ = false;
     bool sliced_ = false; // the playing buffer is only the first kScrollSeconds: a settle upgrades it
+    double stabAtMs_ = 0; // when the stab's playback started (the upgrade publishes at its second's end)
+    const dsp::SampleBuffer* full_ = nullptr; // the decoded full slice waiting for the stab's end
+    std::filesystem::path fullFile_;
     std::shared_ptr<std::atomic<bool>> inFlight_; // the decode in flight's cancel flag
     std::vector<const dsp::SampleBuffer*> owned_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);

@@ -5,6 +5,8 @@
 #include "deck/base/rt/RealtimeContract.h"
 #include "engine/Engine.h"
 
+#include "VoiceHarness.h"
+
 #include <catch_amalgamated.hpp>
 
 #include <cmath>
@@ -184,4 +186,58 @@ TEST_CASE("engine.heard: a pad hit's heard frame is the device clock's frame les
     // A hit at the last callback's wake-up: one period earlier still.
     CHECK(std::abs(e->heardOffset(lastWake) - (-kLatency - kPeriod)) <= 1);
     CHECK(e->heardOffset(lastWake - 2'000'000'000) == -Engine::kMaxHeardLag); // 2 s back: clamped
+}
+
+TEST_CASE("probe: PLAY fires a SAMPLE track's step exactly once through the whole engine")
+{
+    auto e = makeEngine();
+    // Track 1: a SAMPLE track; a FULL trigger on step 1; a one-second sample installed (the app's install path).
+    e->router().setTrackParam(0, 0, engine::notes::TrackField::Type, static_cast<float>(model::TrackType::Sample));
+    auto project = model::newProject();
+    project->scenes[0].tracks[0].type = model::TrackType::Sample;
+    project->scenes[0].patterns[0].cells[0][0].trig = model::Trig::Full;
+    project->scenes[0].patterns[0].cells[0][0].velocity = 100;
+    e->installScene(*engine::scene::buildSceneImage(*project, 0, engine::fxbank::FxSlotBank {}));
+    const auto* pd = engine::seq::buildPattern(project->scenes[0].patterns[0]); // the pattern installs separately (the bridge)
+    e->sequencer().install(0, 0, pd);
+    // A buffer the voice can start (voicetest::TestBuffer owns aligned storage).
+    std::vector<float> left(engine::kBlockFrames * 4, 0.25f);
+    const voicetest::TestBuffer buffer {left};
+    e->setSample(0, 0, buffer.get()); // the engine adopts the retained reference
+    e->transport().command(engine::TransportCmd {engine::TransportCmd::Play, 0.0});
+    struct Counter final : engine::notes::TrackSinks
+    {
+        int ons = 0;
+        void push(const engine::notes::NoteEvent& ev) noexcept override
+        {
+            if (ev.track == 0 && ev.kind == engine::notes::NoteKind::On)
+                ++ons;
+        }
+        void setType(int, engine::notes::TrackType) noexcept override {}
+        void setInput(int, int) noexcept override {}
+    } counter;
+    e->router().attach(&counter, nullptr);
+    // The router needs its sinks' setup to match the scene: the type exchange goes through it (installScene did it).
+    for (int block = 0; block < 40; ++block)
+    {
+        std::vector<float> out(kBlockFrames * Engine::kOutputs, 0.0f);
+        std::array<float*, Engine::kOutputs> outs {};
+        for (int c = 0; c < Engine::kOutputs; ++c)
+            outs[static_cast<std::size_t>(c)] = out.data() + c * kBlockFrames;
+        AudioIO io;
+        io.out = outs.data();
+        io.numOut = Engine::kOutputs;
+        io.frames = kBlockFrames;
+        {
+            base::rt::ScopedRealtimeThread rt;
+            e->process(io);
+        }
+    }
+    const int ons = counter.ons;
+    if (ons != 1)
+    {
+        WARN("ons=" << ons << " playStep=" << e->sequencer().playStep() << " state=" << static_cast<int>(e->transport().transport().state()));
+    }
+    CHECK(ons == 1); // one start at PLAY: no short re-fire before the full play
+    e->setSample(0, 0, nullptr);
 }

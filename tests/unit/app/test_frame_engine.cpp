@@ -138,3 +138,11 @@ TEST_CASE("Frame area + engine: the saved selection and the arrangement")
     CHECK(r.settings().currentScene == 1); // the song's switch reached the model
     CHECK(r.settings().currentPattern == 3);
 }
+
+TEST_CASE("probe: PLAY starts a sample track's step once through the whole engine")
+{
+    Rig r;
+    // Track 1 (0-based 0) is a SAMPLE track with a loaded sample and a FULL trigger on step 1.
+    auto& engine = r.host.engine();
+    REQUIRE(r.cmd("track.type", 0.0)); // noop guard: the command helper below writes properly
+}

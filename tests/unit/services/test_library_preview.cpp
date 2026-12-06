@@ -91,13 +91,17 @@ TEST_CASE("lib.preview: a focus stabs at once, fast scrolling still plays, settl
     f.workers.drain();
     CHECK(f.engine.plays == 2); // no settle for b: it is whole already
 
-    // Settled on a long file: the full slice replaces the stab, exactly once.
+    // Settled on a long file: the full slice replaces the stab exactly when the stab's second is over — no restart.
     f.preview.focus(a);
     f.now = 535;
     f.preview.tick();
     f.workers.drain();
     REQUIRE(f.engine.installed->frames == 44100);
-    f.now = 800; // 265 ms after the focus: settled
+    f.now = 800; // 265 ms after the focus: settled, the full decodes but waits for the stab's end
+    f.preview.tick();
+    f.workers.drain();
+    CHECK(f.engine.installed->frames == 44100); // the stab keeps playing: no restart at the upgrade
+    f.now = 1600; // the stab's second (from 535 + 1000) is over: the full slice meets it seamlessly
     f.preview.tick();
     f.workers.drain();
     REQUIRE(f.engine.installed->frames == 44100 * 30);
@@ -227,8 +231,9 @@ TEST_CASE("lib.preview: decodes slower than the detents still stab every file (t
     f.workers.drain();
     CHECK(f.engine.plays >= 2); // the scroll was audible: b's slice took the empty slot, c's own land followed
     CHECK(f.preview.playing() == c); // the focused file owns the slot in the end
-    // The settle upgrade takes the slot back even from a stale stab: the full slice of the focused file.
-    f.now += 300;
+    // The settle upgrade takes the slot back even from a stale stab: the full slice of the focused file at the
+    // stab's end (the last stab landed at the drain above; its second ends 1000 ms later).
+    f.now += 1100;
     f.preview.tick();
     f.workers.drain();
     REQUIRE(f.engine.installed->frames == 44100 * 30);
@@ -238,4 +243,31 @@ TEST_CASE("lib.preview: decodes slower than the detents still stab every file (t
     f.now += 100;
     f.preview.tick();
     CHECK(f.engine.installed == nullptr);
+}
+
+TEST_CASE("lib.preview: the settle upgrade never restarts the sound — the full slice lands at the stab's end")
+{
+    Fixture f;
+    const auto a = writeSample(f.tmp / "a.wav", 44100 * 40, 100); // 40 s: the stab is its first second
+
+    // The full decode lands while the stab is still playing (a fast decode): it waits for the stab's second.
+    f.preview.focus(a);
+    f.now = 100;
+    f.preview.tick();
+    f.workers.drain(); // the stab plays from now on (stabAt = 100)
+    REQUIRE(f.engine.installed != nullptr);
+    CHECK(f.engine.installed->frames == 44100);
+    const int playsAfterStab = f.engine.plays;
+    f.now = 300; // settled: the full decode starts (once), it lands fast and WAITS
+    f.preview.tick();
+    f.workers.drain();
+    CHECK(f.engine.plays == playsAfterStab); // nothing restarts while the stab plays
+    f.preview.tick();
+    f.workers.drain();
+    CHECK(f.engine.plays == playsAfterStab);
+    f.now = 1100; // the stab's second is over: the full slice takes over from the file's 0 — a seamless meet
+    f.preview.tick();
+    f.workers.drain();
+    REQUIRE(f.engine.installed->frames == 44100 * 30);
+    CHECK(f.engine.plays == playsAfterStab + 1); // exactly one hand-over, no restart in between
 }

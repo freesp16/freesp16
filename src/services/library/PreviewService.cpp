@@ -30,6 +30,7 @@ PreviewService::~PreviewService()
 {
     *alive_ = false;
     supersede();
+    dropFull();
     // Buffers the engine still holds are released by it later; only spent ones are freed here.
     for (const auto* b : owned_)
         if (b->refs.load(std::memory_order_acquire) == 0)
@@ -39,6 +40,13 @@ PreviewService::~PreviewService()
 double PreviewService::now() const
 {
     return clock_ ? clock_() : static_cast<double>(base::os::monotonicNs()) / 1.0e6;
+}
+
+void PreviewService::dropFull() noexcept
+{
+    if (full_ == nullptr)
+        return;
+    full_ = nullptr; // owned_: freed by the sweep once its refs (none) are back to 0
 }
 
 void PreviewService::supersede() noexcept
@@ -58,6 +66,7 @@ void PreviewService::focus(const fs::path& file)
     // (the inFlight_ identity), so a stale decode never overrides a newer stab.
     if (! isFile(file))
         supersede(); // a folder / none: whatever decodes would play a file the cursor already left
+    dropFull();
     sliced_ = false; // the stab of the previous focus is not this one's
     pending_ = enabled_ && isFile(file);
     focusAt_ = now();
@@ -85,6 +94,7 @@ void PreviewService::setEnabled(bool on)
 void PreviewService::stop()
 {
     supersede();
+    dropFull();
     pending_ = false;
     sliced_ = false;
     playing_.clear();
@@ -101,13 +111,21 @@ void PreviewService::tick()
     }
     else if (! pending_ && sliced_ && now() - focusAt_ >= kSettleMs)
     {
+        // The focus settled: decode the full slice (once); it replaces the stab exactly when the stab has played
+        // its second through — the full slice begins at the file's 0, so the two meet with no restart.
         sliced_ = false;
-        // The focus settled: the full slice replaces the stab — or a stale stab that outlived it on the slot.
-        start(focused_, false);
+        if (full_ == nullptr)
+            start(focused_, false);
     }
-    std::erase_if(owned_, [](const dsp::SampleBuffer* b) {
-        if (b->refs.load(std::memory_order_acquire) != 0)
-            return false;
+    if (full_ != nullptr && now() - stabAtMs_ >= kScrollSeconds * 1000.0)
+    {
+        // The stab's second is over (or the clock says it should be): the full slice takes over from the file's 0.
+        publish(fullFile_, full_);
+        full_ = nullptr;
+    }
+    std::erase_if(owned_, [this](const dsp::SampleBuffer* b) {
+        if (b == full_ || b->refs.load(std::memory_order_acquire) != 0)
+            return false; // the waiting full slice is spent only after it publishes (or dropFull)
         dsp::freeSampleBuffer(b);
         return true;
     });
@@ -116,7 +134,10 @@ void PreviewService::tick()
 void PreviewService::publish(const fs::path& file, const dsp::SampleBuffer* buffer)
 {
     if (onPlay && onPlay(buffer))
+    {
         playing_ = file;
+        stabAtMs_ = now();
+    }
 }
 
 void PreviewService::start(const fs::path& file, const bool slice)
@@ -171,8 +192,19 @@ void PreviewService::start(const fs::path& file, const bool slice)
             const dsp::SampleBuffer* buffer = r.value().buffer.release();
             owned_.push_back(buffer);
             if (slice)
+            {
                 sliced_ = buffer->frames >= static_cast<std::int64_t>(buffer->sampleRate * kScrollSeconds);
-            // a file shorter than the slice is whole already: no settle-upgrade follows
+                // a file shorter than the slice is whole already: no settle-upgrade follows
+            }
+            else if (playing_ == file && now() - stabAtMs_ < kScrollSeconds * 1000.0)
+            {
+                // This focus's stab is still playing its second: hold the full slice until that second is over —
+                // the two meet seamlessly instead of the restart the upgrade used to be.
+                dropFull();
+                full_ = buffer;
+                fullFile_ = file;
+                return;
+            }
             publish(file, buffer);
         });
 }
