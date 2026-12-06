@@ -85,6 +85,9 @@ std::unique_ptr<edit::Command> resetTrack(const model::Project&, int scene, int 
 // SWAP TRACK (TRACK SETTING, manual addendum 1.40 §4): tracks a and b of the scene trade places — their settings,
 // samples, motion lanes and their columns in the 16 patterns — as one undo step.
 std::unique_ptr<edit::Command> swapTracks(const model::Project&, int scene, int a, int b);
+// A track's type with its companions in one undo step: a track that stops being a note track loses its notes
+// (no phantoms) and its keyboard channel (IN OFF).
+std::unique_ptr<edit::Command> setType(const model::Project&, int scene, int track, int type);
 // SCENE NAME (one undo step; at most kMaxSceneName bytes are kept).
 inline constexpr std::size_t kMaxSceneName = 32; // lint-ok: a text length, not a count
 std::unique_ptr<edit::Command> renameScene(const model::Project&, int scene, std::string_view name);

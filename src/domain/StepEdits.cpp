@@ -177,9 +177,9 @@ int clearTriggers(edit::CommandBus& bus, TrackPattern at, std::uint64_t steps)
     const auto& now = patternOf(bus.project(), at);
     model::Pattern next = now;
     const int n = clearSteps(next, at.track, steps);
-    if (noteTrack(bus.project(), at))
+    // The cleared steps lose their notes too (the grid and the notes are one and the same) — a track that is not
+    // a note track any more leaves no phantom notes behind its clear.
     {
-        // A note track: the cleared steps lose their notes too (the grid and the notes are one and the same).
         const auto t = static_cast<std::uint8_t>(at.track & (core::kTracks - 1));
         std::erase_if(next.notes, [&](const model::Note& note) {
             const int s = note.start / model::kNoteTicksPerStep;

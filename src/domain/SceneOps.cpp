@@ -1,5 +1,7 @@
 #include "domain/SceneOps.h"
 
+#include "domain/ModelSlots.h"
+#include "edit/SetValue.h"
 #include "edit/ChangeSet.h"
 #include "edit/Commands.h"
 
@@ -550,6 +552,12 @@ std::unique_ptr<edit::Command> clearSteps(const Project& p, int scene, int patte
             next.cells[at(t)][at(s)] = model::StepCell {};
             clearLocksAt(next, s, t);
         }
+        // The range's notes go with its steps, whatever the track is called now (no phantom notes).
+        const auto ti = static_cast<std::uint8_t>(t);
+        std::erase_if(next.notes, [&](const model::Note& n) {
+            const int s = n.start / model::kNoteTicksPerStep;
+            return n.track == ti && s >= first && s < first + count;
+        });
     }
     if (next == patternOf(p, scene, pattern))
         return nullptr;
@@ -582,6 +590,34 @@ std::unique_ptr<edit::Command> resetTrack(const Project& p, int scene, int track
     return finish(std::move(g));
 }
 
+std::unique_ptr<edit::Command> setType(const Project& p, int scene, int track, int type)
+{
+    if (! sceneOk(scene) || ! trackOk(track) || type < 0 || type > 4)
+        return nullptr;
+    const bool wasNote = p.scenes[at(scene)].trackIsNote(track);
+    const bool willNote = type >= 2; // MIDI, AS-1, PLUGIN (SAMPLE, THRU before it)
+    auto g = std::make_unique<edit::CommandGroup>("TRACK TYPE");
+    g->add(std::make_unique<edit::SetParam>(params::ParamId::TrackType, core::Scope::ofTrack(sceneIx(scene), core::TrackIndex {track}),
+                                      static_cast<double>(type)));
+    const auto t = static_cast<std::uint8_t>(track);
+    if (wasNote && ! willNote)
+    {
+        for (int pat = 0; pat < core::kPatterns; ++pat)
+        {
+            const auto& src = patternOf(p, scene, pat);
+            Pattern next = src;
+            std::erase_if(next.notes, [t](const model::Note& n) { return n.track == t; });
+            if (next != src)
+                g->add(exchangePattern("TRACK TYPE", scene, pat, std::move(next)));
+        }
+        auto midi = p.midi;
+        midi.input.channels[at(t)] = 0; // IN OFF: the keyboard stops playing the track it lost to the retype
+        if (midi != p.midi)
+            g->add(edit::makeSetValue("TRACK TYPE", midiValue(), std::move(midi), edit::Coalesce::No));
+    }
+    return finish(std::move(g));
+}
+
 std::unique_ptr<edit::Command> swapTracks(const Project& p, int scene, int a, int b)
 {
     if (! sceneOk(scene) || ! trackOk(a) || ! trackOk(b) || a == b)
@@ -603,6 +639,24 @@ std::unique_ptr<edit::Command> swapTracks(const Project& p, int scene, int a, in
         Pattern np = old;
         putColumn(np, a, columnOf(old, b));
         putColumn(np, b, columnOf(old, a));
+        // The notes follow their track: each note carries its own track index, and the swap moves the whole
+        // track (the settings went with the exchange above), so the roll's notes change slots with its cells.
+        bool notesMoved = false;
+        for (auto& n : np.notes)
+        {
+            if (n.track == a)
+            {
+                n.track = static_cast<std::uint8_t>(b);
+                notesMoved = true;
+            }
+            else if (n.track == b)
+            {
+                n.track = static_cast<std::uint8_t>(a);
+                notesMoved = true;
+            }
+        }
+        if (notesMoved)
+            std::sort(np.notes.begin(), np.notes.end(), model::Note::before); // the (start, track, note) order again
         if (np != old)
             g->add(exchangePattern("SWAP TRACK", scene, pat, std::move(np)));
     }

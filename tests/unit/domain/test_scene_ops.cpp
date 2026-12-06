@@ -303,3 +303,19 @@ TEST_CASE("scenes: XFADER groups per pattern")
     REQUIRE(bus.undo());                                         // one step
     CHECK_FALSE(pat().xfadeB[0]);
 }
+
+TEST_CASE("probe: SWAP TRACK moves the notes with the tracks (the roll follows)")
+{
+    auto p = model::newProject();
+    auto& notes = p->scenes[0].patterns[0].notes;
+    notes = {{2, 60, 100, 0, 120}, {5, 64, 90, 240, 60}}; // track 3 (0-based 2) and track 6 (5)
+    edit::CommandBus bus(std::move(p));
+    REQUIRE(run(bus, swapTracks(bus.project(), 0, 2, 5)));
+    const auto& back = bus.project().scenes[0].patterns[0].notes;
+    REQUIRE(back.size() == 2);
+    CHECK(back[0].track == 5); // the notes changed slots with their tracks
+    CHECK(back[1].track == 2);
+    CHECK(bus.undo());
+    CHECK(bus.project().scenes[0].patterns[0].notes == notes);
+}
+

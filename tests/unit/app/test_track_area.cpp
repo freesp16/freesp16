@@ -2,6 +2,7 @@
 // CommandBus (undoable) and the views follow the model — SEQUENCE, the FX slots / SELECT FX / effect knob keys,
 // BROWSE (library tree, load to track, unload), MOTION, SET SLICE, LFO destinations, SELECT CH and the samples view.
 // No shell (AppContext::host null): questions are answered with their affirmative button.
+#include "app/ModelParamSource.h"
 #include "app/SampleHost.h"
 #include "app/UiRouter.h"
 #include "app/views/Areas.h"
@@ -825,4 +826,25 @@ TEST_CASE("track area: SAMPLING's EDIT normalizes / fades the selection and save
     CHECK(a.bus.project().scenes[0].tracks[1].playback.start == 0);
     CHECK_FALSE(a.cmd("sampling.saveSelection.", 1, 0, 0)); // no name
     CHECK_FALSE(a.cmd("sampling.normalize", 5, 0));         // no sample there
+}
+
+TEST_CASE("probe: a track that stops being a note track leaves no phantom notes and stops listening")
+{
+    auto p = model::newProject();
+    p->scenes[0].tracks[2].type = model::TrackType::Midi;
+    p->scenes[0].patterns[0].notes = {{2, 60, 100, 0, 120}, {3, 62, 90, 120, 60}}; // track 3 stays a note track
+    p->midi.input.channels[2] = 14;
+    edit::CommandBus bus(std::move(p));
+    app::ModelParamSource values(bus);
+    values.set("track.type", (0 << 4) | 2, 0.0); // track 3 → SAMPLE
+    const auto& t = bus.project().scenes[0].tracks[2];
+    CHECK(t.type == model::TrackType::Sample);
+    const auto& notes = bus.project().scenes[0].patterns[0].notes;
+    REQUIRE(notes.size() == 1); // its own notes went, the neighbour's stayed
+    CHECK(notes[0].track == 3);
+    CHECK(bus.project().midi.input.channels[2] == 0); // IN OFF: the keyboard stopped
+    REQUIRE(bus.undo()); // one undo step brings the type, the notes and the channel back
+    CHECK(bus.project().scenes[0].tracks[2].type == model::TrackType::Midi);
+    CHECK(bus.project().scenes[0].patterns[0].notes.size() == 2);
+    CHECK(bus.project().midi.input.channels[2] == 14);
 }

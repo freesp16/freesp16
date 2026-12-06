@@ -1,5 +1,6 @@
 #include "app/ModelParamSource.h"
 
+#include "domain/SceneOps.h"
 #include "edit/CommandBus.h"
 #include "edit/Commands.h"
 #include "gui/core/Columns.h"
@@ -58,6 +59,14 @@ void ModelParamSource::set(std::string_view key, std::uint16_t scope, float valu
     const double v = p->clamp(static_cast<double>(value));
     if (now && *now == v)
         return; // no command for no change (an encoder at its end stop)
+    // The type's companions (a note track's phantom notes and its keyboard channel leave with the type) are
+    // domain's: one undo step for the whole change (domain/scenes setType).
+    if (p->id == params::ParamId::TrackType && s.isTrack() && s.scene.valid() && s.track.valid())
+    {
+        if (auto cmd = domain::scenes::setType(bus_.project(), s.scene.value(), s.track.value(), static_cast<int>(v)))
+            bus_.execute(std::move(cmd));
+        return;
+    }
     bus_.execute(std::make_unique<edit::SetParam>(p->id, s, v));
 }
 
