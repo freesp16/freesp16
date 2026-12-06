@@ -54,6 +54,7 @@ struct NoteEvent
     bool keyed = false;        // the note plays exactly `key` (a pattern note): the track's NOTE chord is skipped
     std::uint8_t channel = 0, port = 0;
     std::int32_t noteId = kNoNote;
+    std::uint16_t noteTicks = 0;     // a keyed pattern note's own length in ticks (120 = one step); 0 = none
     std::int32_t recordFrames = 0;   // live pads: where a recording places the hit, frames from the block's start
     float value = 0.0f;              // Bend / Pressure / Cc / Expr
     const LockSet* locks = nullptr;  // null = no locks (pads)

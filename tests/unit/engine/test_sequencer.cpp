@@ -680,3 +680,21 @@ TEST_CASE("probe: PLAY fires the step's sample once (no double play at the start
     r.runUntilPpq(3.0);
     CHECK(r.of(NoteKind::On, 0).size() == 2); // the second pass's step 1: still exactly one start per pass
 }
+
+TEST_CASE("probe: a keyed pattern note carries its own length to the wire (MIDI out)", "[seq][probe]")
+{
+    Rig r;
+    model::Pattern p = pattern(16, 0, {0});
+    p.notes = {{0, 60, 100, 0, 480}}; // four steps long: the wire Off must land at tick 480, not LENGTH's 1 step
+    const auto* d = engine::seq::buildPattern(p, 1u << 0); // track 0 is a note track (EngineSync's mask)
+    r.owned.push_back(d);
+    r.seq.install(0, 0, d);
+    r.seq.setNoteRoot(0, 0, 60);
+    r.seq.setNoteGate(0, 0, false);
+    r.clock.play();
+    r.runUntilPpq(2.0);
+    const auto ons = r.of(NoteKind::On, 0);
+    REQUIRE(ons.size() == 1);
+    CHECK(ons[0].e.keyed);
+    CHECK(ons[0].e.noteTicks == 480); // the wire Off lands at the note's own end, not the track's LENGTH
+}

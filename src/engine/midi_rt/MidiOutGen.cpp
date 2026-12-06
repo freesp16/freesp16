@@ -2,6 +2,8 @@
 #include "engine/Engine.h"
 #include "engine/midi_rt/MidiStage.h"
 
+#include "model/Pattern.h" // kNoteTicksPerStep: a keyed pattern note's own length
+
 #include <cmath>
 
 namespace engine::midi_rt
@@ -154,7 +156,10 @@ void MidiStage::trackOut(const BlockContext& ctx, std::uint32_t ports) noexcept
         }
         int vel = lockOr(e, LockSlot::MidiVelocity, static_cast<int>(s.velocity));
         vel = vel > 0 ? vel : (e.velocity > 0 ? e.velocity : 100); // OFF = the pad / step velocity
-        const float steps = lockOr(e, LockSlot::MidiLength, s.length);
+        // A keyed pattern note plays its own length (the roll's); the track's LENGTH is the step chord's length.
+        const float steps = e.keyed && e.noteTicks != 0
+                                ? static_cast<float>(e.noteTicks) / static_cast<float>(model::kNoteTicksPerStep)
+                                : lockOr(e, LockSlot::MidiLength, s.length);
         const auto length = static_cast<std::int64_t>(std::llround(static_cast<double>(steps) * framesPerStep));
         // A pattern note plays its own key (a recorded "as played" note): the track's NOTE chord is skipped.
         const int root = e.keyed ? e.key : lockOr(e, LockSlot::MidiNote, static_cast<int>(s.notes[0])) + e.semitones;

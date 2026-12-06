@@ -369,6 +369,7 @@ void Sequencer::emitNotes(const Where& w, double a, double b, notes::NoteRouter&
         e.ducks = true;
         e.keyed = true; // the note plays exactly its key (MidiOutGen skips the track's NOTE chord)
         e.key = n.note;
+        e.noteTicks = n.length; // the wire Off lands at the note's own end, not the track's LENGTH
         e.noteId = router.newNoteId();
         if (! router.push(e))
         {
