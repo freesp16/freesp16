@@ -11,6 +11,7 @@
 #include "gui/core/Layout.h"
 #include "gui/core/Widget.h"
 
+#include "core/BarSelection.h"
 #include "core/Limits.h"
 
 #include <array>
@@ -19,7 +20,7 @@
 namespace gui
 {
 // One bar: the 16 step keys show a quarter of the longest pattern.
-inline constexpr int kStepsPerBar = core::kStepsPerPattern / 4;
+inline constexpr int kStepsPerBar = core::BarSelection::kStepsPerBar;
 
 enum class StepKind : std::uint8_t
 {

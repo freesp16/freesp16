@@ -43,6 +43,7 @@ void InputRouter::trace(const char* fmt, ...) const
 void InputRouter::setOptions(const SurfaceOptions& o)
 {
     options_ = o;
+    shell_.barSelection().enableFollow(o.sequenceFollow);
     perf_.setFeel(o.feel);
     perf_.setPreCountBars(o.preCountBars);
     perf_.setStripApplyTo(o.stripApplyTo);

@@ -156,6 +156,7 @@ void Shell::enterScreen(double nowMs)
     if (! s.meter.empty())
         meter_ = std::make_unique<Meter>(rects.meter, s.meter, &state_, &feeds_);
     touchOwner_ = TouchOwner::None;
+    state_.sequenceStepTouched = false;
     dragColumn_ = -1;
     closing_.clear();           // a fading popup may draw state of the screen it belonged to
     state_.bypassMode = false;  // the BYPASS mode ends with its screen (UI-221)

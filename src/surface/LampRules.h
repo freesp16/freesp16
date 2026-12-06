@@ -155,6 +155,6 @@ void lengthModeLamps(int bars, LampFrame&) noexcept;
 // last bar its steps up to `steps` in the track's colour (the rest dim white).
 void trackLengthLamps(int steps, std::uint32_t rgb, LampFrame&) noexcept;
 // UI-155: BAR keys lit inside the pattern length, the shown bar brighter; the position lamp shows the playing bar and
-// pulses on the beat (beatPhase 0…1, on for the first half).
-void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, LampFrame&) noexcept;
+// pulses on the beat (beatPhase 0…1, on for the first half). A pinned bar blinks.
+void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, bool pinned, LampFrame&) noexcept;
 } // namespace surface

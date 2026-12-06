@@ -104,6 +104,7 @@ constexpr auto kInfo = RowSpec::Kind::Info;
 // sections. Every v1 row is on exactly one page; a row's label drops the words its section header already says.
 constexpr RowSpec kSequence[] = {
     {kValue, "PATTERN QUANTIZE", "settings.patternQuantize"},
+    {kValue, "SEQUENCE FOLLOW", core::BarSelection::kFollowSetting},
     {kValue, "PAD STARTS SEQUENCE", "project.padStartsSequence"},
     {kValue, "PATTERN SWITCH", "scene.switchMode"},
     {kValue, "SCENE BPM", "scene.bpmPolicy"},

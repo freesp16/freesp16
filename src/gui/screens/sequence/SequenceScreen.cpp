@@ -221,7 +221,7 @@ private:
         return std::clamp((view().length + kStepsPerBar - 1) / kStepsPerBar, 1, kBarsMax);
     }
     // The bar shown: the UI state's, which the BAR keys set too (inside the pattern length).
-    int bar() const noexcept { return std::clamp(host_->state().shownBar + 1, 1, barCount()); }
+    int bar() const noexcept { return std::clamp(host_->state().sequenceBar.shown() + 1, 1, barCount()); }
     int firstStep() const noexcept { return (bar() - 1) * kStepsPerBar; }
     // TRIGGER TYPE: the UI state's, which the step keys enter on every screen.
     int triggerType() const { return host_ != nullptr ? std::clamp(host_->state().stepEntry, 0, 2) : 0; }
@@ -300,7 +300,7 @@ private:
     void selectBar(int b)
     {
         if (b >= 1 && b <= barCount())
-            host_->state().shownBar = b - 1; // bars past the length stay disabled (UID-754)
+            host_->state().sequenceBar.select(b - 1); // bars past the length stay disabled (UID-754)
     }
 
     // --- bottom row ---
@@ -340,7 +340,7 @@ private:
     {
         const int n = std::clamp(view().length + by, 1, core::kStepsPerPattern);
         setTrackParam(*host_, "seq.trackLength", host_->state().selectedTrack, static_cast<float>(n));
-        host_->state().shownBar = std::min(host_->state().shownBar, (n - 1) / kStepsPerBar);
+        host_->state().sequenceBar.limit((n - 1) / kStepsPerBar);
     }
 
     // The steps an action works on: the shown bar's targets, else every step of the bar (bit n = step n + 1).
@@ -400,6 +400,7 @@ private:
                 else
                     toggleTarget(touchStep_);
             }
+            host_->state().sequenceStepTouched = false;
             touchStep_ = 0;
             heldByTouch_ = false;
             pressed_ = -1;
@@ -410,6 +411,7 @@ private:
         if (const int n = StepGrid::stepAt(x, y); n > 0)
         {
             touchStep_ = n;
+            host_->state().sequenceStepTouched = true;
             touchAtMs_ = ctx.nowMs;
             heldByTouch_ = false;
             return true;

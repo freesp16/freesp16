@@ -15,13 +15,14 @@
 //   step entry       no mode on and the screen does not take the step keys: a short press of step key n toggles a
 //                    trigger of the selected track on step (bar × 16 + n) of the current pattern (SEQ-040). Holding the
 //                    key and turning a knob writes a lock instead (the shell's UID-166); its release then does not
-//                    toggle. The BAR keys choose the bar the step keys show (the shell's: ShellPort::shownBar).
+//                    toggle. The BAR keys choose the bar the step keys show (shared with the SEQUENCE screen).
 //   precedence       a SCENE / PATTERN / length mode owns the step and BAR keys even on a screen that takes them
 //                    (SEQUENCE): the keys change patterns everywhere, as their lamps show.
 //
 // Message thread.
 #pragma once
 
+#include "core/BarSelection.h"
 #include "core/Limits.h"
 #include "domain/Performer.h"
 
@@ -37,7 +38,7 @@ enum class KeyMode : std::uint8_t { Off, Pattern, Scene, ScenePatterns, Length }
 class StepKeys
 {
 public:
-    static constexpr int kKeys = core::kPads; // step keys
+    static constexpr int kKeys = core::BarSelection::kStepsPerBar; // step keys
     static constexpr int kBars = core::kStepsPerPattern / kKeys;
 
     StepKeys(domain::Performer& perf, ShellPort& shell) noexcept;
@@ -59,6 +60,7 @@ public:
     int heldStep() const noexcept { return heldStep_; }
     int shownBar() const; // 1–4, inside the pattern length
     int shownScene() const noexcept;
+    bool followSequence(int playStep, long long runStep);
 
     // The step, SCENE / PATTERN and BAR key lamps (playStep: 0-based step of the current pattern, −1 = not playing).
     // runStep: the run step (TRACK LENGTH's free-running tracks), −1 = the pattern's step.
@@ -68,6 +70,7 @@ private:
     void select(int scene, int pattern);
     int bars() const noexcept;      // the pattern's bars (length mode) or the selected track's (step entry)
     int trackBars(int track) const noexcept;
+    int trackPlayStep(int playStep, long long runStep) const noexcept;
 
     domain::Performer& perf_;
     ShellPort& shell_;

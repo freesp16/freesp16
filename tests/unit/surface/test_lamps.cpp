@@ -27,9 +27,8 @@ struct Shell final : ShellPort
     void forward(const hal::ControlEvent&, double) override {}
     int selectedTrack() const override { return selected; }
     void selectTrack(int t) override { selected = t; }
-    int bar = 0;
-    int shownBar() const override { return bar; }
-    void showBar(int b) override { bar = b; }
+    core::BarSelection selection;
+    core::BarSelection& barSelection() override { return selection; }
     bool showing(Destination) const override { return false; }
     void open(Destination) override {}
     void back() override {}

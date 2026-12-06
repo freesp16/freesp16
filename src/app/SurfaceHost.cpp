@@ -47,8 +47,11 @@ public:
     void forward(const hal::ControlEvent& e, double nowMs) override { shell_.dispatch(e, nowMs); }
     int selectedTrack() const override { return (shell_.state().selectedTrack - 1) & (core::kTracks - 1); }
     void selectTrack(int track0) override { shell_.selectTrack((track0 & (core::kTracks - 1)) + 1); }
-    int shownBar() const override { return shell_.state().shownBar; }
-    void showBar(int bar0) override { shell_.state().shownBar = bar0; }
+    core::BarSelection& barSelection() override { return shell_.state().sequenceBar; }
+    bool sequenceStepHeld() const override
+    {
+        return shell_.state().stepHeld > 0 || shell_.state().sequenceStepTouched;
+    }
     int stepEntry() const override { return shell_.state().stepEntry; }
     void trackHit(int track0, double nowMs) override
     {
@@ -184,6 +187,7 @@ void SurfaceHost::readSettings()
                                                                  static_cast<int>(domain::VelocityCurve::Fixed)));
     o.modeHoldMs = get("pads.modeSelectResponse") != 0 ? 1000.0 : 0.0; // OVER 1sec
     o.preCountBars = get("transport.preCount");
+    o.sequenceFollow = get(core::BarSelection::kFollowSetting) != 0;
     o.stripApplyTo = std::clamp(get("ribbon.applyTo"), 0, 2);
     o.brightness = static_cast<surface::LampBrightness>(std::clamp(get("lamps.brightness"), 0, 3));
     o.mutedPadLevel = surface::mutedPadLevel(get("lamps.mutedBrightness")); // MUTE LED BRIGHTNESS
@@ -229,18 +233,14 @@ bool SurfaceHost::frame(double nowMs, const engine::UiFeed* feed)
                                                                       : View::None;
     if (perf_.takeArmCanceled())
         shell_.showToast("ARM CANCELED");
-    paintLamps(nowMs, feed);
+    updatePanel(nowMs, feed);
     const bool changed = changed_;
     changed_ = false;
     return changed;
 }
 
-void SurfaceHost::paintLamps(double nowMs, const engine::UiFeed* feed)
+void SurfaceHost::updatePanel(double nowMs, const engine::UiFeed* feed)
 {
-    auto* panel = platform_ != nullptr ? platform_->panel() : nullptr;
-    if (panel == nullptr || ! panel->caps().lamps || nowMs - lampsMs_ < kLampFrameMs)
-        return;
-    lampsMs_ = nowMs;
     surface::LampFeed lf;
     if (feed != nullptr && feed->playing && feed->ppq >= 0.0)
     {
@@ -255,6 +255,11 @@ void SurfaceHost::paintLamps(double nowMs, const engine::UiFeed* feed)
         const double intoStep = feed->heardPpq * 4.0 - std::floor(feed->heardPpq * 4.0); // 0…1
         lf.stepSinceMs = nowMs - intoStep * 15000.0 / std::max(1.0, static_cast<double>(feed->bpm));
     }
+    changed_ |= router_.followSequence(lf);
+    auto* panel = platform_ != nullptr ? platform_->panel() : nullptr;
+    if (panel == nullptr || ! panel->caps().lamps || nowMs - lampsMs_ < kLampFrameMs)
+        return;
+    lampsMs_ = nowMs;
     if (feed != nullptr)
         lf.afsOver = feed->afsOver >= engine::afs::kOverThreshold;
     lf.afsActive = shell_.values().spec("afs.active") != nullptr && shell_.values().get("afs.active", 0) >= 0.5f;
