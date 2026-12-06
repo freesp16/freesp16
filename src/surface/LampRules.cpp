@@ -197,10 +197,10 @@ void sequenceStepLamps(std::span<const std::uint8_t, 16> trig, std::uint16_t loc
             s = locks ? LampState {LampMode::Pulse, trackRgb, 0, trig[i] == 1 ? kPulseSelectedLevel : kFaintLevel}
                       : trig[i] == 1 ? on(trackRgb) : dim(trackRgb);
             break;
-        case 3: s = dim(lampcolour::white); break;
+        case 3: s = dim(trackRgb); break; // a PARAM step: the track's colour, dim (its dot is on the screen)
         default:
             if (locks)
-                s = dim(lampcolour::white);
+                s = dim(trackRgb); // a lock without a trigger: the track's colour, not a foreign white
             break;
         }
         if (playStep == static_cast<int>(i) + 1)

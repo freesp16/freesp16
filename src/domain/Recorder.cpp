@@ -44,18 +44,8 @@ bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
     const edit::StepAt at {s, p, t, step};
     const auto& sceneNow = bus_.project().scenes[static_cast<std::size_t>(s.value())];
     if (e.kind == Kind::RecordedHit && sceneNow.trackIsNote(t.value()))
-    {
-        // A note track's hit is its RecordedNote (that writes the note, and the grid follows the notes): the cell is
-        // not written here, but the hit's NOTE lock is, so the step shows the note it played (the stock's lock).
-        if (! e.pitched)
-            return false;
-        begin();
-        const auto& track = sceneNow.tracks[static_cast<std::size_t>(t.value())];
-        const auto base = static_cast<double>(track.midi.notes[0]);
-        const double v = params::forLock(model::LockSlot::MidiNote)->clamp(base + e.semitones);
-        bus_.execute(std::make_unique<edit::SetStepLock>(at, model::LockSlot::MidiNote, edit::SetStepLock::Lock {v}));
-        return true;
-    }
+        return false; // a note track's hit is its RecordedNote: the note carries the pitch, the grid follows it.
+                      // No cell, no NOTE lock: the step looks exactly like a hand-entered one (the same colour).
     begin();
     if (e.kind == Kind::ErasedStep)
     {
@@ -107,9 +97,9 @@ bool Recorder::onNote(const engine::EngineEvent& e, int scene, int pattern)
         scene = e.scene;
         pattern = e.pattern;
     }
-    const base::SceneIndex s {((scene % base::kScenes) + base::kScenes) % base::kScenes};
-    const base::PatternIndex p {((pattern % base::kPatterns) + base::kPatterns) % base::kPatterns};
-    const base::TrackIndex t {e.track % base::kTracks};
+    const core::SceneIndex s {((scene % core::kScenes) + core::kScenes) % core::kScenes};
+    const core::PatternIndex p {((pattern % core::kPatterns) + core::kPatterns) % core::kPatterns};
+    const core::TrackIndex t {e.track % core::kTracks};
     if (e.noteStart >= model::kMaxNoteTicks || e.noteLength < 1)
         return false;
     begin();

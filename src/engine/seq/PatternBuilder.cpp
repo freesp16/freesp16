@@ -113,7 +113,7 @@ const PatternData* buildPattern(const model::Pattern& in, std::uint16_t noteTrac
     p->noteStorage.reserve(in.notes.size()); // rt-ok: message-thread builder
     for (const auto& n : in.notes)
     {
-        if (n.track >= base::kTracks || n.velocity == 0 || n.length == 0 || n.start >= model::kMaxNoteTicks)
+        if (n.track >= core::kTracks || n.velocity == 0 || n.length == 0 || n.start >= model::kMaxNoteTicks)
             continue;
         auto& pod = p->noteStorage.emplace_back();
         pod.track = n.track;
@@ -122,7 +122,7 @@ const PatternData* buildPattern(const model::Pattern& in, std::uint16_t noteTrac
         pod.start = n.start;
         pod.length = n.length;
         const int step = n.start / model::kNoteTicksPerStep;
-        if (step < base::kStepsPerPattern)
+        if (step < core::kStepsPerPattern)
             d.noteStarts[static_cast<std::size_t>(n.track)] |= std::uint64_t {1} << step;
     }
     d.notes = std::span<const PodNote>(p->noteStorage.data(), p->noteStorage.size());

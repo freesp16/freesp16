@@ -62,7 +62,7 @@ struct PatternData
     std::array<std::array<StepCell, core::kTracks>, core::kStepsPerPattern> cells {}; // [step][track]
     std::span<const notes::LockSet> locks {};
     std::span<const PodNote> notes {};                        // sorted by (start, track, note)
-    std::array<std::uint64_t, base::kTracks> noteStarts {};   // bit s = a note of track t starts in step s
+    std::array<std::uint64_t, core::kTracks> noteStarts {};   // bit s = a note of track t starts in step s
     std::uint16_t noteTracks = 0;                             // bit t = track t is a note track (MIDI / AS-1)
 
     const notes::LockSet* lockOf(const StepCell& c) const noexcept

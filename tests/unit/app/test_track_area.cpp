@@ -8,7 +8,9 @@
 
 #include "deck/base/threads/ThreadMap.h"
 #include "domain/FxEdits.h"
+#include "domain/NoteEdits.h"
 #include "edit/CommandBus.h"
+#include "edit/Commands.h"
 #include "gui/core/Feeds.h"
 #include "gui/core/Popup.h"
 #include "gui/core/ScreenHost.h"
@@ -110,6 +112,43 @@ TEST_CASE("track area: SEQUENCE view and commands edit the current pattern", "[a
     CHECK_FALSE(a.cmd("seq.confirmClear", 0, 0, 0b110)); // nothing left to clear: the screen's toast
     REQUIRE(a.bus.undo());
     CHECK(a.bus.project().scenes[0].patterns[0].cells[0][1].trig == model::Trig::Full);
+    // b = −1: every trigger of the pattern, all bars — the screen's CLEAR TRIGGERS (the user's spec).
+    pat.cells[0][0].trig = model::Trig::Full;
+    pat.cells[0][20].trig = model::Trig::Full;
+    pat.setLock({20, 0, model::LockSlot::Offset, 6.0, {}});
+    CHECK(a.cmd("seq.confirmClear", 0, -1, 0));
+    CHECK(a.bus.project().scenes[0].patterns[0].cells[0][0].empty());
+    CHECK(a.bus.project().scenes[0].patterns[0].cells[0][20].empty());
+    CHECK(a.bus.project().scenes[0].patterns[0].lock(20, 0, model::LockSlot::Offset) == nullptr);
+}
+
+TEST_CASE("track area: a note track's step key (seq.stepNote) and CLEAR take the notes with the triggers",
+          "[app][track][notes]")
+{
+    Area a;
+    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {3});
+    a.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
+    auto& pat = a.edit().scenes[0].patterns[0];
+    pat.length = 32;
+    pat.notes = {{3, 62, 100, 4 * model::kNoteTicksPerStep, 120}, {3, 67, 100, 4 * model::kNoteTicksPerStep + 30, 60},
+                 {3, 64, 100, 20 * model::kNoteTicksPerStep, 120}};
+    pat.sanitizeNotes();
+    pat.syncNoteSteps(1u << 3);
+    REQUIRE(pat.cells[3][4].trig == model::Trig::Full);
+    // The step key on a step with notes takes them away; on an empty one it puts NOTE 1.
+    CHECK(a.cmd("seq.stepNote", 3, 4));
+    CHECK(pat.notes.size() == 1);
+    CHECK(pat.cells[3][4].trig == model::Trig::Off);
+    CHECK(a.cmd("seq.stepNote", 3, 9));
+    REQUIRE(pat.notes.size() == 2);
+    CHECK(pat.notes[0].note == 60); // the new note sorts first (start 1080 before 2400)
+    CHECK(pat.notes[0].start == 9 * model::kNoteTicksPerStep);
+    CHECK(pat.cells[3][9].trig == model::Trig::Full);
+    // CLEAR over all bars: the notes of every bar go with the triggers.
+    CHECK(a.cmd("seq.confirmClear", 3, -1, 0));
+    CHECK(pat.notes.empty());
+    CHECK(pat.cells[3][9].trig == model::Trig::Off);
+    CHECK(pat.cells[3][20].trig == model::Trig::Off);
 }
 
 TEST_CASE("track area: seq.trackLength is the track's TRACK LENGTH in the current pattern", "[app][track]")

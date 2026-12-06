@@ -507,7 +507,7 @@ bool Performer::setStepTrigger(int scene, int pattern, int track, int step, bool
 {
     if (step < 0 || step >= core::kStepsPerPattern || entry < 1 || entry > 3)
         return false;
-    const auto ti = static_cast<std::size_t>(wrap(track, base::kTracks));
+    const auto ti = static_cast<std::size_t>(wrap(track, core::kTracks));
     const auto& src = patternAt(bus_.project(), scene, pattern);
     // A note track's step key works on the notes, and the grid follows them (domain::stepNote,
     // Pattern::syncNoteSteps): the press puts the track's NOTE 1 on a step without notes, the release of a step
@@ -521,9 +521,9 @@ bool Performer::setStepTrigger(int scene, int pattern, int track, int step, bool
             return cellEdit(scene, pattern, track, step, on, entry);
         const int notes = src.notesStartingAt(static_cast<int>(ti), step);
         if (on && notes == 0 && entry != 3)
-            return domain::stepNote(bus_, {wrap(scene, base::kScenes), wrap(pattern, base::kPatterns), static_cast<int>(ti)}, step);
+            return domain::stepNote(bus_, {wrap(scene, core::kScenes), wrap(pattern, core::kPatterns), static_cast<int>(ti)}, step);
         if (! on && notes != 0)
-            return domain::stepNote(bus_, {wrap(scene, base::kScenes), wrap(pattern, base::kPatterns), static_cast<int>(ti)}, step);
+            return domain::stepNote(bus_, {wrap(scene, core::kScenes), wrap(pattern, core::kPatterns), static_cast<int>(ti)}, step);
         if (entry == 3)
             return cellEdit(scene, pattern, track, step, on, entry); // PARAM: the player's cell, with its locks
         return false;
@@ -550,13 +550,13 @@ bool Performer::cellEdit(int scene, int pattern, int track, int step, bool on, i
 // Whether track `t` of the scene is a note track (its grid follows its notes).
 bool Performer::sceneIsNote(int scene, int t) const noexcept
 {
-    return bus_.project().scenes[static_cast<std::size_t>(wrap(scene, base::kScenes))].trackIsNote(t);
+    return bus_.project().scenes[static_cast<std::size_t>(wrap(scene, core::kScenes))].trackIsNote(t);
 }
 
 // The scene's note tracks (model::Scene::noteTrackMask): the grid of those follows their notes.
 std::uint16_t Performer::sceneMask(int scene) const noexcept
 {
-    return bus_.project().scenes[static_cast<std::size_t>(wrap(scene, base::kScenes))].noteTrackMask();
+    return bus_.project().scenes[static_cast<std::size_t>(wrap(scene, core::kScenes))].noteTrackMask();
 }
 
 bool Performer::undo()
@@ -701,5 +701,15 @@ bool Performer::scaleRoot(int scene, int track, int pad) const noexcept
 {
     const auto& t = trackAt(bus_.project(), scene, track);
     return model::scales::isRootPad(wrap(pad, core::kPads), model::scales::scaleMask(t.padScale.type), t.padScale.windowOffset);
+}
+
+int Performer::scalePadPitch(int scene, int track, int pad) const noexcept
+{
+    if (! sceneIsNote(scene, track))
+        return -1; // a sample track's SET SCALE pitches follow the keys, not the pads: the track colour stays
+    const auto& tr = trackAt(bus_.project(), scene, track);
+    const int degree = model::scales::padTable(model::scales::scaleMask(tr.midiScale.type), 0,
+                                               tr.midiScale.position)[static_cast<std::size_t>(wrap(pad, core::kPads))];
+    return model::scales::clampInt(tr.midiScale.rootNote + degree, 0, 127);
 }
 } // namespace domain

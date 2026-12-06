@@ -294,7 +294,7 @@ TEST_CASE("lamp frame: locked steps show; the BAR keys keep the length in PATTER
     CHECK(f[sp16::Control::Step1].mode == LampMode::On);
     CHECK(f[sp16::Control::Step2].mode == LampMode::Pulse);
     CHECK(f[sp16::Control::Step3].mode == LampMode::Dim);
-    CHECK(f[sp16::Control::Step3].rgb == lampcolour::white);
+    CHECK(f[sp16::Control::Step3].rgb == ledColour(r.perf.track(0, 0).colour)); // the lock: the track's colour, not white
     CHECK(f[sp16::Control::Step4].mode == LampMode::Off);
     r.tap(sp16::Control::Pattern);
     f = r.frame();

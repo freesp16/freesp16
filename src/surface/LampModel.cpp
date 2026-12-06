@@ -85,7 +85,13 @@ void InputRouter::lamps(LampFrame& f, const LampFeed& feed, double nowMs) const
         p.soloed = look.soloed;
         p.anySolo = anySolo;
         if (mode == LampPadMode::Scale)
+        {
             p.root = perf_.scaleRoot(scene, selected, pad);
+            // The pad's pitch band (every 16 semitones its own colour): the AREA's movement is visible as the
+            // bands shift across the pads.
+            if (const int pitch = perf_.scalePadPitch(scene, selected, pad); pitch >= 0)
+                p.rgb = padBandColour(pitch);
+        }
         f[sp16::pad(pad + 1)] = padLamp(mode, p);
         const auto bit = 1u << track;
         if (pads_.latching() && (pads_.latchPicked() & bit) != 0) // mute latch: picked in the open gesture

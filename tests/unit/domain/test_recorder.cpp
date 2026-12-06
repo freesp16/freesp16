@@ -14,6 +14,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <array>
+#include <cstdio>
 #include <memory>
 #include <vector>
 
@@ -85,7 +86,7 @@ TEST_CASE("a pitched hit on a sample track locks PITCH to what was heard (SEQ-04
     CHECK(lock->value == Catch::Approx(7.0));
 }
 
-TEST_CASE("a pitched hit on a MIDI track locks NOTE to NOTE 1 + the semitones played")
+TEST_CASE("a pitched hit on a MIDI track writes nothing: its note (next) carries the pitch, the step stays clean")
 {
     edit::CommandBus bus;
     domain::Recorder rec(bus);
@@ -95,10 +96,11 @@ TEST_CASE("a pitched hit on a MIDI track locks NOTE to NOTE 1 + the semitones pl
     auto e = hit(1, 3, 100);
     e.pitched = true;
     e.semitones = 7;
-    rec.onEvent(e, 0, 0);
-    const auto* lock = bus.project().scenes[0].patterns[0].lock(3, 1, model::LockSlot::MidiNote);
-    REQUIRE(lock != nullptr);
-    CHECK(lock->value == 67.0);
+    CHECK_FALSE(rec.onEvent(e, 0, 0));
+    const auto& pattern = bus.project().scenes[0].patterns[0];
+    CHECK(pattern.cells[1][3].trig == model::Trig::Off);
+    CHECK(pattern.lock(3, 1, model::LockSlot::MidiNote) == nullptr); // no lock: the step looks hand-entered
+    CHECK(pattern.notes.empty());
 }
 
 namespace
@@ -128,7 +130,7 @@ struct LiveRig
             io.out = out.data();
             io.numOut = engine::Engine::kOutputs;
             io.frames = engine::kBlockFrames;
-            base::rt::ScopedRealtimeThread rt;
+            core::rt::ScopedRealtimeThread rt;
             eng->process(io);
         }
         bridge.collect();
@@ -181,7 +183,7 @@ TEST_CASE("end to end: REC armed + PLAY, a pad hit is recorded into the current 
             io.out = out.data();
             io.numOut = engine::Engine::kOutputs;
             io.frames = engine::kBlockFrames;
-            base::rt::ScopedRealtimeThread rt;
+            core::rt::ScopedRealtimeThread rt;
             eng->process(io);
         }
         bridge.collect();
@@ -200,7 +202,7 @@ TEST_CASE("end to end: REC armed + PLAY, a pad hit is recorded into the current 
     run(2);
     perf.padRelease(6);
     run(2);
-    CHECK(rec.recorded() == 1);
+    CHECK(rec.recorded() == 2); // the note ("as played") and its step approximation — two events now
     int found = 0;
     for (int s = 0; s < core::kStepsPerPattern; ++s)
         found += cell(bus, 0, 0, 6, s).trig == model::Trig::Full ? 1 : 0;
@@ -211,8 +213,6 @@ TEST_CASE("end to end: REC armed + PLAY, a pad hit is recorded into the current 
     CHECK(bus.undoLabel() == "RECORD");
 }
 
-<<<<<<< HEAD
-=======
 namespace
 {
 engine::EngineEvent recordedNote(int track, int note, int velocity, int start, int length)
@@ -232,7 +232,7 @@ TEST_CASE("a recorded note of a note track brings its step's trigger with it; th
 {
     edit::CommandBus bus;
     domain::Recorder rec(bus);
-    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {1});
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {1});
     bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
     const auto& pattern = bus.project().scenes[0].patterns[0];
     // A note 10 ticks into step 4: the cell of step 4 lights with the note's velocity and its offset.
@@ -281,7 +281,7 @@ TEST_CASE("a recorded hit of a note track writes no cell of its own: its note do
 {
     edit::CommandBus bus;
     domain::Recorder rec(bus);
-    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {1});
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {1});
     bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
     const auto& pattern = bus.project().scenes[0].patterns[0];
     // The hit comes first (the engine pushes RecordedHit, then RecordedNote): it writes no cell (false: nothing of
@@ -290,17 +290,50 @@ TEST_CASE("a recorded hit of a note track writes no cell of its own: its note do
     CHECK_FALSE(rec.onEvent(h, 0, 0));
     CHECK(pattern.cells[1][7].trig == model::Trig::Off);
     CHECK(pattern.notes.empty());
-    // A pitched hit (a SCALE pad) writes its NOTE lock only: the step shows the note it played.
+    // A pitched hit (a SCALE pad) writes nothing either: its note carries the pitch, the step stays clean.
     h.pitched = true;
     h.semitones = 5;
-    CHECK(rec.onEvent(h, 0, 0));
-    const auto* lock = pattern.lock(7, 1, model::LockSlot::MidiNote);
-    REQUIRE(lock != nullptr);
-    CHECK(lock->value == 65.0);
+    CHECK_FALSE(rec.onEvent(h, 0, 0));
+    CHECK(pattern.lock(7, 1, model::LockSlot::MidiNote) == nullptr);
     CHECK(pattern.cells[1][7].trig == model::Trig::Off); // still no cell: the note is next
     // Then its note: the cell follows.
     CHECK(rec.onEvent(recordedNote(1, 60, 100, 7 * 120 + 12, 120), 0, 0));
     CHECK(pattern.cells[1][7].trig == model::Trig::Full);
     CHECK(pattern.cells[1][7].offset == 2); // from the note's own start, not the hit's quantised offset (6)
 }
->>>>>>> 88adafc5 (A note track's grid follows its notes: one source of truth for MIDI / AS-1 / PLUGIN)
+
+TEST_CASE("end to end: REC + PLAY on a clean MIDI track, the pads record notes from the very first pass")
+{
+    LiveRig r;
+    // The track's type the way the app installs it: a scene image, so the engine and the bus agree.
+    {
+        engine::scene::SceneImage im;
+        im.tracks[6].type = model::TrackType::Midi;
+        r.eng->installScene(im);
+    }
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {6});
+    r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI (the model too)
+    r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::MidiNote, scope, 60.0));
+    r.perf.setPadMode(domain::PadMode::Scale); // the pads play the selected track
+    r.perf.setSelected(6);
+    r.perf.toggleRecArm();
+    r.perf.play();
+    r.run(16); // the pre-count runs and completes
+    REQUIRE(r.eng->transport().playing());
+    r.perf.padPress(6, 100);
+    r.run(2);
+    r.perf.padRelease(6);
+    r.run(2);
+    const auto& pattern = r.bus.project().scenes[0].patterns[0];
+    REQUIRE(pattern.notes.size() == 1); // the pad's note is in the roll
+    CHECK(pattern.notes[0].track == 6);
+    CHECK(pattern.cells[6][pattern.notes[0].start / model::kNoteTicksPerStep].trig == model::Trig::Full);
+    // And the very next pass keeps recording.
+    r.perf.padPress(6, 90);
+    r.run(2);
+    r.perf.padRelease(6);
+    r.run(2);
+    CHECK(pattern.notes.size() >= 1);
+    r.perf.stop();
+    r.run(1);
+}

@@ -66,6 +66,23 @@ inline constexpr std::uint32_t white = 0xFFFFFF, blue = 0x2050FF, red = 0xFF1E28
 inline constexpr std::array<std::uint32_t, 16> kLedColours = {
     0xFF0000, 0xFF3000, 0xFF7000, 0xFFC000, 0x80FF00, 0x00FF00, 0x00FF50, 0x00FFB0,
     0x00C0FF, 0x0070FF, 0x0000FF, 0x5000FF, 0xA000FF, 0xFF00FF, 0xFF0080, 0xFF80A0};
+// The pitch bands of the SCALE pads: every 16 semitones (an octave and a step) its own colour, cycling. The
+// AREA's movement is visible as the bands shift across the pads.
+constexpr std::uint32_t padBandColour(int pitch) noexcept
+{
+    constexpr std::uint32_t bands[] = {0xFF3020u,  // red
+                                       0xFF9F10u,  // orange
+                                       0xE8E800u,  // yellow
+                                       0x30D820u,  // green
+                                       0x20D8D0u,  // cyan
+                                       0x3060FFu,  // blue
+                                       0xC030FFu,  // magenta
+                                       0xFF3080u}; // pink
+    constexpr int kBand = 16;                       // semitones a band spans
+    const int band = pitch < 0 ? 0 : pitch / kBand;
+    return bands[static_cast<std::size_t>(band & 7)];
+}
+
 constexpr std::uint32_t ledColour(int colourIndex) noexcept
 {
     return kLedColours[static_cast<std::size_t>(colourIndex) % kLedColours.size()];

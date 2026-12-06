@@ -40,6 +40,9 @@ bool setNoteLength(edit::CommandBus&, TrackPattern, int index, int lengthTicks,
                    edit::Coalesce c = edit::Coalesce::Yes);
 bool setNoteVelocity(edit::CommandBus&, TrackPattern, int index, int velocity,
                      edit::Coalesce c = edit::Coalesce::Yes);
+// Every note of the track rotates by `detents` steps inside the pattern (wrap, the sub-step place kept): the
+// roll's whole-notes shift. Consecutive detents are one undo step.
+bool shiftNotes(edit::CommandBus&, TrackPattern, int detents);
 int quantizeNotes(edit::CommandBus&, TrackPattern, int gridTicks, int swingPercent);
 int clearNotesOfSteps(edit::CommandBus&, TrackPattern, std::uint64_t steps);
 int clearNotes(edit::CommandBus&, TrackPattern);

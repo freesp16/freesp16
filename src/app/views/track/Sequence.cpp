@@ -147,11 +147,13 @@ struct SequencePart
     bool confirmClear(const gui::UiCommand& c)
     {
         const auto where = at(c.a);
-        const int bar = std::clamp(c.b, 0, 3);
-        const std::uint32_t mask = c.c != 0 ? static_cast<std::uint32_t>(c.c) : 0xFFFFu;
-        const auto steps = domain::barSteps(bar, mask);
         const auto& pat = sh.project().scenes[static_cast<std::size_t>(where.scene)]
                               .patterns[static_cast<std::size_t>(where.pattern)];
+        // b < 0: every trigger the track stores, all 64 steps — length included (the SEQUENCE screen's CLEAR
+        // TRIGGERS); else the bar's mask.
+        const std::uint64_t steps = c.b < 0 ? ~std::uint64_t {0}
+                                            : domain::barSteps(std::clamp(c.b, 0, 3),
+                                                               c.c != 0 ? static_cast<std::uint32_t>(c.c) : 0xFFFFu);
         const int n = domain::countTriggers(pat, where.track, steps);
         if (n == 0)
             return false;
@@ -165,8 +167,11 @@ struct SequencePart
         m.icon = gui::glyph::Kind::Caution;
         m.title = "CLEAR TRIGGERS";
         char line[96];
-        std::snprintf(line, sizeof line, "Clear %d trigger%s on track %d, bar %d?", n, n == 1 ? "" : "s",
-                      where.track + 1, bar + 1);
+        if (c.b < 0)
+            std::snprintf(line, sizeof line, "Clear %d trigger%s on track %d?", n, n == 1 ? "" : "s", where.track + 1);
+        else
+            std::snprintf(line, sizeof line, "Clear %d trigger%s on track %d, bar %d?", n, n == 1 ? "" : "s",
+                          where.track + 1, std::clamp(c.b, 0, 3) + 1);
         m.lines.emplace_back(line);
         m.buttons = {{"CANCEL", gui::ButtonStyle::Plain}, {"CLEAR", gui::ButtonStyle::Destructive}};
         m.defaultButton = 0; // CANCEL is the default of a destructive question
@@ -197,11 +202,16 @@ void registerSequence(UiRouter& r, Shared& sh)
     });
     // The notes' ("as played") edits of the roll: a = the track, b/c per command (ticks, 120 = one step).
     r.addCommand("seq.noteAdd", [part](const gui::UiCommand& c) {
-        model::Note n {static_cast<std::uint8_t>(c.a & (base::kTracks - 1)), static_cast<std::uint8_t>(std::clamp(c.c, 0, 127)),
+        model::Note n {static_cast<std::uint8_t>(c.a & (core::kTracks - 1)), static_cast<std::uint8_t>(std::clamp(c.c, 0, 127)),
                        100, static_cast<std::uint16_t>(std::clamp(c.b, 0, model::kMaxNoteTicks - 1)),
                        model::kNoteTicksPerStep};
         domain::addNote(part->sh.bus(), part->at(c.a), n);
         return true;
+    });
+    // A note track's step key (the SEQUENCE screen's, the hardware step keys being captured there): a step without
+    // notes gets the track's NOTE 1, a step with notes loses them — the same edit as Performer::setStepTrigger.
+    r.addCommand("seq.stepNote", [part](const gui::UiCommand& c) {
+        return domain::stepNote(part->sh.bus(), part->at(c.a), std::clamp(c.b, 0, core::kStepsPerPattern - 1));
     });
     r.addCommand("seq.noteRemove", [part](const gui::UiCommand& c) {
         domain::removeNote(part->sh.bus(), part->at(c.a), c.b);
@@ -214,6 +224,10 @@ void registerSequence(UiRouter& r, Shared& sh)
     r.addCommand("seq.noteLength", [part](const gui::UiCommand& c) {
         domain::setNoteLength(part->sh.bus(), part->at(c.a), c.b, std::max(1, c.c));
         return true;
+    });
+    // Every note of the track rotates by c steps inside the pattern (the roll's whole-notes shift).
+    r.addCommand("seq.notesShift", [part](const gui::UiCommand& c) {
+        return domain::shiftNotes(part->sh.bus(), part->at(c.a), c.c);
     });
     r.addCommand("seq.noteVelocity", [part](const gui::UiCommand& c) {
         domain::setNoteVelocity(part->sh.bus(), part->at(c.a), c.b, std::clamp(c.c, 1, 127));

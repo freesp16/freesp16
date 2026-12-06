@@ -633,8 +633,10 @@ void Sequencer::flushHeld() noexcept
 
 void Sequencer::onLiveOff(const notes::NoteEvent& e) noexcept
 {
-    if (! armed_ || ! playing_ || preCount_)
+    if (! armed_)
         return;
+    // A lift during the pre-count closes the note it started (the press was recorded onto step 1): dropping it
+    // left the note held forever, and the first recording pass lost every pad that was pressed in the count.
     const int track = e.track & kTrackMask;
     for (int i = kMaxHeldNotes - 1; i >= 0; --i) // the newest held note of this track ends
     {

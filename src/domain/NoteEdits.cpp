@@ -14,8 +14,8 @@ namespace
 {
 const model::Pattern& patternOf(const model::Project& p, TrackPattern at) noexcept
 {
-    return p.scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))]
-        .patterns[static_cast<std::size_t>(at.pattern & (base::kPatterns - 1))];
+    return p.scenes[static_cast<std::size_t>(at.scene & (core::kScenes - 1))]
+        .patterns[static_cast<std::size_t>(at.pattern & (core::kPatterns - 1))];
 }
 
 model::Pattern withNotes(edit::CommandBus& bus, TrackPattern at)
@@ -27,7 +27,7 @@ model::Pattern withNotes(edit::CommandBus& bus, TrackPattern at)
 // (model::Pattern::syncNoteSteps), so a step lights exactly while a note starts in it and nowhere else.
 void commit(edit::CommandBus& bus, TrackPattern at, model::Pattern next, std::string_view label, edit::Coalesce c)
 {
-    next.syncNoteSteps(bus.project().scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))].noteTrackMask());
+    next.syncNoteSteps(bus.project().scenes[static_cast<std::size_t>(at.scene & (core::kScenes - 1))].noteTrackMask());
     bus.execute(edit::makeSetValue(label, patternValue(at.scene, at.pattern), std::move(next), c));
 }
 
@@ -63,7 +63,7 @@ bool removeNoteAt(model::Pattern& p, int track, int index)
 // it is a new note. Returns the index the note ended at (−1: inserted nothing).
 int replaceNear(model::Pattern& p, int track, const model::Note& n, int replayTicks)
 {
-    const auto t = static_cast<std::uint8_t>(track & (base::kTracks - 1));
+    const auto t = static_cast<std::uint8_t>(track & (core::kTracks - 1));
     for (auto it = p.notes.begin(); it != p.notes.end(); ++it)
     {
         if (it->start > n.start + replayTicks)
@@ -98,16 +98,16 @@ int quantizeNoteStart(int start, int gridTicks, int swingPercent, int lengthStep
 
 int clearStepsNotes(model::Pattern& p, int track, std::uint64_t steps)
 {
-    const auto t = static_cast<std::uint8_t>(track & (base::kTracks - 1));
+    const auto t = static_cast<std::uint8_t>(track & (core::kTracks - 1));
     const auto n = std::erase_if(p.notes, [&](const model::Note& note) {
-        return note.track == t && stepOf(note.start) < base::kStepsPerPattern && (steps >> stepOf(note.start) & 1u) != 0;
+        return note.track == t && stepOf(note.start) < core::kStepsPerPattern && (steps >> stepOf(note.start) & 1u) != 0;
     });
     return static_cast<int>(n);
 }
 
 int clearTrackNotes(model::Pattern& p, int track)
 {
-    const auto t = static_cast<std::uint8_t>(track & (base::kTracks - 1));
+    const auto t = static_cast<std::uint8_t>(track & (core::kTracks - 1));
     const auto n = std::erase_if(p.notes, [t](const model::Note& note) { return note.track == t; });
     return static_cast<int>(n);
 }
@@ -140,7 +140,7 @@ bool moveNote(edit::CommandBus& bus, TrackPattern at, int index, int note, int s
     int i = 0;
     for (auto& n : p.notes)
     {
-        if (n.track != static_cast<std::uint8_t>(at.track & (base::kTracks - 1)))
+        if (n.track != static_cast<std::uint8_t>(at.track & (core::kTracks - 1)))
             continue;
         if (i++ != index)
             continue;
@@ -160,7 +160,7 @@ bool setNoteLength(edit::CommandBus& bus, TrackPattern at, int index, int length
     int i = 0;
     for (auto& n : p.notes)
     {
-        if (n.track != static_cast<std::uint8_t>(at.track & (base::kTracks - 1)))
+        if (n.track != static_cast<std::uint8_t>(at.track & (core::kTracks - 1)))
             continue;
         if (i++ != index)
             continue;
@@ -181,7 +181,7 @@ bool setNoteVelocity(edit::CommandBus& bus, TrackPattern at, int index, int velo
     int i = 0;
     for (auto& n : p.notes)
     {
-        if (n.track != static_cast<std::uint8_t>(at.track & (base::kTracks - 1)))
+        if (n.track != static_cast<std::uint8_t>(at.track & (core::kTracks - 1)))
             continue;
         if (i++ != index)
             continue;
@@ -195,10 +195,35 @@ bool setNoteVelocity(edit::CommandBus& bus, TrackPattern at, int index, int velo
     return false;
 }
 
+bool shiftNotes(edit::CommandBus& bus, TrackPattern at, int detents)
+{
+    auto p = withNotes(bus, at);
+    const auto t = static_cast<std::uint8_t>(at.track & (core::kTracks - 1));
+    const int span = std::max(1, p.length) * model::kNoteTicksPerStep;
+    const int shift = ((detents * model::kNoteTicksPerStep) % span + span) % span; // whole steps, wrapped
+    bool moved = false;
+    for (auto& n : p.notes)
+    {
+        if (n.track != t)
+            continue;
+        const int moved_start = static_cast<int>(n.start + shift) % span;
+        if (moved_start != n.start)
+        {
+            n.start = static_cast<std::uint16_t>(moved_start);
+            moved = true;
+        }
+    }
+    if (! moved)
+        return false;
+    std::sort(p.notes.begin(), p.notes.end(), model::Note::before);
+    commit(bus, at, std::move(p), "NOTE SHIFT", edit::Coalesce::Yes);
+    return true;
+}
+
 int quantizeNotes(edit::CommandBus& bus, TrackPattern at, int gridTicks, int swingPercent)
 {
     auto p = withNotes(bus, at);
-    const auto t = static_cast<std::uint8_t>(at.track & (base::kTracks - 1));
+    const auto t = static_cast<std::uint8_t>(at.track & (core::kTracks - 1));
     int moved = 0;
     for (auto& n : p.notes)
     {
@@ -239,21 +264,21 @@ int clearNotes(edit::CommandBus& bus, TrackPattern at)
 
 int noteOneOf(const model::Project& project, int scene, int track) noexcept
 {
-    const auto& sc = project.scenes[static_cast<std::size_t>(((scene % base::kScenes) + base::kScenes) % base::kScenes)];
+    const auto& sc = project.scenes[static_cast<std::size_t>(((scene % core::kScenes) + core::kScenes) % core::kScenes)];
     if (! sc.trackIsNote(track))
         return 60;
-    return std::clamp(sc.tracks[static_cast<std::size_t>(track & (base::kTracks - 1))].midi.notes[0], 0, 127);
+    return std::clamp(sc.tracks[static_cast<std::size_t>(track & (core::kTracks - 1))].midi.notes[0], 0, 127);
 }
 
 bool stepNote(edit::CommandBus& bus, TrackPattern at, int step, int note, int velocity)
 {
-    if (step < 0 || step >= base::kStepsPerPattern)
+    if (step < 0 || step >= core::kStepsPerPattern)
         return false;
     const auto& project = bus.project();
-    const auto& sc = project.scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))];
+    const auto& sc = project.scenes[static_cast<std::size_t>(at.scene & (core::kScenes - 1))];
     if (! sc.trackIsNote(at.track))
         return false;
-    const auto ti = static_cast<std::uint8_t>(at.track & (base::kTracks - 1));
+    const auto ti = static_cast<std::uint8_t>(at.track & (core::kTracks - 1));
     auto p = withNotes(bus, at);
     const int start = step * model::kNoteTicksPerStep;
     const auto before = p.notes.size();

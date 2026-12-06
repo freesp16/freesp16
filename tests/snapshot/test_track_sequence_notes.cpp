@@ -30,6 +30,8 @@ struct NoteFixture
         notes = {{60, 100, 0, 120}, {64, 90, 240, 60}, {67, 110, 240, 240}, {62, 100, 480, 120}, {55, 80, 840, 480}};
         view.length = 16;
         view.noteTrack = true;
+        for (const int s : {0, 2, 4, 7}) // the triggers the notes' grid holds (syncNoteSteps)
+            view.cells[static_cast<std::size_t>(s)].kind = gui::StepKind::Full;
         view.notes = notes;
         fx.views["sequence"] = &view;
         fx.shell->state().selectedTrack = track + 1;
@@ -94,14 +96,17 @@ TEST_CASE("snapshot.track_sequence.notes: the roll alone is the screen; a tap ne
     NoteFixture f;
     const auto img = snapshot::render(f.fx.settle());
     snapshot::writePpm(img, std::string(APP_ARTIFACT_DIR) + "/sequence_notes.ppm");
-    // Taps over the roll: on a note (selects it), on the empty field, twice in a row — no note is ever added or
-    // removed (seq.noteAdd / seq.noteRemove are the roll's own dead ends; the strip's seq.stepNote is gone).
+    // Taps over the roll — on a note, on the empty field, a drag over a note — never select, add, remove or move
+    // anything: the touch only scrolls (the selector is the notes' interface).
     f.tap(200, kGridY);
     f.tap(700, kGridY);
-    f.tap(200, kGridY);
+    f.touch(300, kGridY, gui::touch::kDown);
+    f.touch(300, kGridY - 40, gui::touch::kDrag);
+    f.touch(300, kGridY - 60, gui::touch::kUp);
     CHECK(f.sent("seq.noteAdd").empty());
     CHECK(f.sent("seq.noteRemove").empty());
     CHECK(f.sent("seq.stepNote").empty());
+    CHECK(f.sent("seq.noteMove").empty());
     // The buttons' row below the roll still works and never reaches the roll's gestures.
     f.tap(1204, 580); // QUANTIZE opens the roll's menu
     CHECK(f.sent("seq.quantizeNotes").empty()); // the menu asks first
@@ -131,17 +136,24 @@ TEST_CASE("snapshot.track_sequence.notes: the velocity lane opens MOTION; BACK r
     f.touch(640, kGridY, gui::touch::kUp);
 }
 
-TEST_CASE("snapshot.track_sequence.notes: the wheel enters the notes and the NOTE column moves the selected one",
+TEST_CASE("snapshot.track_sequence.notes: the selector walks the elements, then the notes, as in the menus",
           "[snapshot][notes]")
 {
     NoteFixture f;
-    f.wheel(1); // enters the notes (nothing selected yet): the first note
+    f.wheel(1); // TRIGGER TYPE → BAR
+    f.wheel(1); // BAR → CLEAR
+    f.wheel(1); // CLEAR → QUANTIZE
+    CHECK(f.sent("seq.noteMove").empty()); // over the elements: nothing of the roll moves
+    f.wheel(1); // QUANTIZE → the notes (the first one)
     f.knob(6, 2); // the NOTE column (TRANSPOSE's place): two semitones up
     const auto moved = f.sent("seq.noteMove");
     REQUIRE(moved.size() == 1);
     CHECK((moved[0].c >> 16) == 62); // 60 + 2
     CHECK(f.sent("seq.noteRemove").empty()); // the roll never deletes: a tap selects, the wheel cycles
     CHECK(f.sent("seq.noteAdd").empty());
+    // Back before the first note: out to QUANTIZE; further turns walk the elements again.
+    f.wheel(-1);
+    CHECK(f.sent("seq.noteMove").size() == 1);
 }
 
 TEST_CASE("snapshot.track_sequence.notes: the roll is the same screen on a PLUGIN track", "[snapshot][notes]")
@@ -153,9 +165,38 @@ TEST_CASE("snapshot.track_sequence.notes: the roll is the same screen on a PLUGI
     const auto img = snapshot::render(f.fx.settle());
     snapshot::writePpm(img, std::string(APP_ARTIFACT_DIR) + "/sequence_notes_plugin.ppm");
     f.wheel(1);
+    f.wheel(1);
+    f.wheel(1);
+    f.wheel(1); // the elements, then into the notes (the first one)
     f.knob(5, 1); // the LENGTH column (SHIFT AREA's place): the selected note a step longer
     const auto len = f.sent("seq.noteLength");
     REQUIRE(len.size() == 1);
     CHECK(len[0].a == 4);
     CHECK(f.sent("seq.noteMove").empty()); // the SHIFT column would move it in time; this is the LENGTH one
+}
+
+TEST_CASE("snapshot.track_sequence.notes: a step key is the trigger while the roll is open; CLEAR asks over all bars",
+          "[snapshot][notes]")
+{
+    NoteFixture f;
+    // Step key 10 of the shown bar (the screen captures the step keys; the body edits the notes): an empty step
+    // gets the track's NOTE 1, so its trigger lights with everything else.
+    hal::ControlEvent press;
+    press.control = static_cast<hal::Control>(static_cast<int>(hal::Control::Step1) + 9);
+    press.kind = Kind::Press;
+    f.event(press);
+    hal::ControlEvent release = press;
+    release.kind = Kind::Release;
+    f.event(release);
+    const auto put = f.sent("seq.stepNote");
+    REQUIRE(put.size() == 1);
+    CHECK(put[0].a == 2);  // the track
+    CHECK(put[0].b == 9);  // step 10 (0-based)
+    // CLEAR TRIGGERS asks over the whole pattern (b = −1), the notes going with the triggers.
+    f.tap(1048 + 20, 580);
+    const auto clear = f.sent("seq.confirmClear");
+    REQUIRE(clear.size() == 1);
+    CHECK(clear[0].a == 2);
+    CHECK(clear[0].b == -1);
+    CHECK(f.sent("seq.quantizeNotes").empty());
 }

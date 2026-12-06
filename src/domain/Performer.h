@@ -195,6 +195,9 @@ public:
     std::uint64_t lockedSteps(int scene, int pattern, int track) const noexcept; // bit s = step s holds locks
     int sceneColour(int scene) const noexcept; // the scene colour 0–15
     bool scaleRoot(int scene, int track, int pad) const noexcept; // SCALE pads: pad plays a root note of the track's scale
+    // SCALE pads on a note track: the pad's absolute pitch (its scale degree from the root); −1 = not a note track
+    // (a sample track's SET SCALE pitches are the key's, not the pad's).
+    int scalePadPitch(int scene, int track, int pad) const noexcept;
     // The pad a trigger of `track` on `step` sounds on in pad mode `mode` (the lamps' sequencer flash): PLAY / TRACK /
     // MUTE the track's own pad; SCALE the pad of the step's note (its PITCH / NOTE lock, else the root); SLICE the pad
     // of its SLICE lock. −1: no trigger there, or no pad plays it.
