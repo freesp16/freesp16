@@ -663,3 +663,20 @@ TEST_CASE("seq.notes: a recorded note is the one that sounds: NOTE 1 + the hit's
                           62 + h.e.semitones == 65);
     CHECK(heard);
 }
+
+TEST_CASE("probe: PLAY fires the step's sample once (no double play at the start)", "[seq][probe]")
+{
+    Rig r;
+    r.setPattern(0, 0, pattern(16, 0, {0})); // step 1 of track 1: one FULL trigger
+    r.clock.play();
+    r.runUntilPpq(2.0); // eight steps
+    const auto ons = r.of(NoteKind::On, 0);
+    REQUIRE(ons.size() == 1); // one start: no re-fire of the step at the transport's start
+    CHECK(ons[0].frame == frameOf(0.0));
+    // And again after a stop: the start is as single as the first one.
+    r.clock.stop();
+    r.runUntilPpq(2.2);
+    r.clock.play();
+    r.runUntilPpq(3.0);
+    CHECK(r.of(NoteKind::On, 0).size() == 2); // the second pass's step 1: still exactly one start per pass
+}

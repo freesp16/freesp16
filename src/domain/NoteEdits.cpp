@@ -93,6 +93,8 @@ int quantizeNoteStart(int start, int gridTicks, int swingPercent, int lengthStep
     int moved = k * gridTicks;
     if ((k & 1) != 0 && swingPercent != 0)
         moved += static_cast<int>(std::llround(swingPercent / 100.0 * gridTicks / 2.0));
+    if (moved >= span)
+        return 0; // a note the pattern's end leans past it lands on the next bar's downbeat: the pattern's start
     return std::clamp(moved, 0, std::max(0, span - 1));
 }
 
@@ -218,6 +220,31 @@ bool shiftNotes(edit::CommandBus& bus, TrackPattern at, int detents)
     std::sort(p.notes.begin(), p.notes.end(), model::Note::before);
     commit(bus, at, std::move(p), "NOTE SHIFT", edit::Coalesce::Yes);
     return true;
+}
+
+int transposeNotes(edit::CommandBus& bus, TrackPattern at, int detents)
+{
+    if (detents == 0)
+        return 0;
+    auto p = withNotes(bus, at);
+    const auto t = static_cast<std::uint8_t>(at.track & (core::kTracks - 1));
+    int moved = 0;
+    for (auto& n : p.notes)
+    {
+        if (n.track != t)
+            continue;
+        const int note = std::clamp(static_cast<int>(n.note) + detents, 0, 127);
+        if (note != static_cast<int>(n.note))
+        {
+            n.note = static_cast<std::uint8_t>(note);
+            ++moved;
+        }
+    }
+    if (moved == 0)
+        return 0;
+    std::sort(p.notes.begin(), p.notes.end(), model::Note::before);
+    commit(bus, at, std::move(p), "TRANSPOSE", edit::Coalesce::No);
+    return moved;
 }
 
 int quantizeNotes(edit::CommandBus& bus, TrackPattern at, int gridTicks, int swingPercent)

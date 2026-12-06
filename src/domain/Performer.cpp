@@ -709,6 +709,22 @@ bool Performer::scaleRoot(int scene, int track, int pad) const noexcept
     return model::scales::isRootPad(wrap(pad, core::kPads), model::scales::scaleMask(t.padScale.type), t.padScale.windowOffset);
 }
 
+bool Performer::writeNoteAt(int scene, int pattern, int track, int step0, int pad, int velocity)
+{
+    if (step0 < 0 || step0 >= core::kStepsPerPattern || pad < 0 || pad >= core::kPads || velocity < 1)
+        return false;
+    const auto at = TrackPattern {wrap(scene, core::kScenes), wrap(pattern, core::kPatterns), wrap(track, core::kTracks)};
+    if (sceneIsNote(at.scene, at.track))
+    {
+        const int note = scalePadPitch(at.scene, at.track, pad);
+        if (note < 0)
+            return false;
+        return stepNote(bus_, at, step0, note, std::clamp(velocity, 1, 127));
+    }
+    setStepTrigger(at.scene, at.pattern, at.track, step0, true, static_cast<std::uint8_t>(std::clamp(velocity, 1, 127)));
+    return true;
+}
+
 int Performer::scalePadPitch(int scene, int track, int pad) const noexcept
 {
     if (! sceneIsNote(scene, track))

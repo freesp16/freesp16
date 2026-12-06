@@ -48,6 +48,7 @@ public:
     int selectedTrack() const override { return (shell_.state().selectedTrack - 1) & (core::kTracks - 1); }
     void selectTrack(int track0) override { shell_.selectTrack((track0 & (core::kTracks - 1)) + 1); }
     int shownBar() const override { return shell_.state().shownBar; }
+    int heldStep() const override { return shell_.state().heldPatternStep(); }
     void showBar(int bar0) override { shell_.state().shownBar = bar0; }
     int stepEntry() const override { return shell_.state().stepEntry; }
     void trackHit(int track0, double nowMs) override

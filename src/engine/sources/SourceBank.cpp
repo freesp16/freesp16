@@ -127,11 +127,13 @@ bool renderInstrument(InstrumentSource& inst, const BlockContext& ctx, float* l,
 bool SourceBank::render(int track, const float* const* in, int numIn, float* l, float* r) noexcept
 {
     const auto t = idx(track);
+    static const BlockContext kIdle {};
+    const BlockContext& ctx = ctx_ != nullptr ? *ctx_ : kIdle;
+    if (ctx.hardStopThisBlock)
+        sample_[t].choke(0); // the second STOP: the release tail cuts (2 ms), nothing keeps sounding
     bool wrote = sample_[t].render(l, r); // a SAMPLE note keeps fading after a type change
     if (thru_[t].render(in, numIn, l, r, wrote))
         wrote = true;
-    static const BlockContext kIdle {};
-    const BlockContext& ctx = ctx_ != nullptr ? *ctx_ : kIdle;
     if (auto* inst = instruments_[t];
         inst != nullptr && (types_[t] == notes::TrackType::Plugin || inst->sounding()))
         wrote = renderInstrument(*inst, ctx, l, r, wrote) || wrote;

@@ -396,8 +396,13 @@ public:
                 }
                 return false;
             }
-            if (column == kColShift) // SHIFT (SEQ-036)
+            if (column == kColShift) // SHIFT (SEQ-036); SHIFT held: the knob transposes every note instead
             {
+                if (host_->state().shift)
+                {
+                    host_->command({"seq.transposeNotes", track, detents, 0});
+                    return true;
+                }
                 const bool all = std::lround(trackParam(*host_, "seq.shiftArea", track + 1, 1)) != 0;
                 host_->command({"seq.shift", track, all ? -1 : bar() - 1, detents});
                 return true;

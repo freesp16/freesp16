@@ -577,7 +577,13 @@ void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, b
     // The note as it sounds (MidiOutGen::trackOut): NOTE 1 + the hit's semitones (the pad's key and, in SCALE
     // mode, its degree); a MIDI note its own key.
     const int note = key >= 0 ? std::clamp(key, 0, 127) : std::clamp(note1 + pitch.semitones, 0, 127);
-    const int startTick = tickAt(pos);
+    // PAD QUANTIZE on: the note's start snaps to the grid it was hit against (its residual keeps the micro-timing;
+    // a hit that leaned past the pattern's end lands on its start — the next bar's downbeat). Off: as played.
+    const int startTick = quantize_ == model::QuantizeUnit::Off
+                              ? tickAt(pos)
+                              : std::clamp(q.step * model::kNoteTicksPerStep +
+                                               q.offset24 * (model::kNoteTicksPerStep / kOffsetsPerStep),
+                                           0, model::kMaxNoteTicks - 1);
     const auto& gates = noteGate_[static_cast<std::size_t>(w.scene)];
     if (gates[static_cast<std::size_t>(track)] == 0 || origin == EngineEvent::kOriginRepeat)
     {

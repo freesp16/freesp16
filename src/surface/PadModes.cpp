@@ -226,7 +226,13 @@ void PadModes::pad(int pad, int velocity, bool pressed, double nowMs)
         break;
     case PadMode::Mute: perf_.toggleMute(perf_.currentScene(), pad); break;
     case PadMode::Slice:
+        if (perf_.padPress(pad, velocity) > 0)
+            hit(shell_.selectedTrack(), pad, nowMs);
+        break;
     case PadMode::Scale:
+        if (const int step = shell_.heldStep(); step > 0) // a held step key: the pad's note lands on that step
+            perf_.writeNoteAt(perf_.currentScene(), perf_.currentPattern(), shell_.selectedTrack() - 1, step - 1,
+                              pad, velocity);
         if (perf_.padPress(pad, velocity) > 0)
             hit(shell_.selectedTrack(), pad, nowMs);
         break;

@@ -194,6 +194,9 @@ void registerSequence(UiRouter& r, Shared& sh)
         domain::shiftSteps(part->sh.bus(), part->at(c.a), c.b < 0 ? -1 : std::clamp(c.b, 0, 3), c.c);
         return true;
     });
+    r.addCommand("seq.transposeNotes", [part](const gui::UiCommand& c) {
+        return domain::transposeNotes(part->sh.bus(), part->at(c.a), std::clamp(c.b, -24, 24)) != 0;
+    });
     r.addCommand("seq.confirmClear", [part](const gui::UiCommand& c) { return part->confirmClear(c); });
     r.addCommand("seq.quantize", [part](const gui::UiCommand& c) {
         const std::uint32_t mask = c.c != 0 ? static_cast<std::uint32_t>(c.c) : 0xFFFFu;

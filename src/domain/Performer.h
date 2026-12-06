@@ -198,6 +198,9 @@ public:
     // SCALE pads on a note track: the pad's absolute pitch (its scale degree from the root); −1 = not a note track
     // (a sample track's SET SCALE pitches are the key's, not the pad's).
     int scalePadPitch(int scene, int track, int pad) const noexcept;
+    // A SCALE pad pressed while a step key holds (bug report): the pad's note lands on that step — the roll's
+    // note on a note track, a FULL trigger on a sample track. False: nothing to write.
+    bool writeNoteAt(int scene, int pattern, int track, int step0, int pad, int velocity);
     // The pad a trigger of `track` on `step` sounds on in pad mode `mode` (the lamps' sequencer flash): PLAY / TRACK /
     // MUTE the track's own pad; SCALE the pad of the step's note (its PITCH / NOTE lock, else the root); SLICE the pad
     // of its SLICE lock. −1: no trigger there, or no pad plays it.
