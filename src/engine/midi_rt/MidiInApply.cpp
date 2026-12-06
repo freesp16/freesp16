@@ -268,7 +268,7 @@ void MidiStage::note(const MidiInEvent& e, int frame) noexcept
     {
         auto& router = engine_->router();
         const int scene = router.scene();
-        for (int t = 0; t < base::kTracks; ++t)
+        for (int t = 0; t < core::kTracks; ++t)
         {
             if (inChannel_[static_cast<std::size_t>(t)] != ch + 1)
                 continue;

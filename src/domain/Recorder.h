@@ -33,6 +33,9 @@ public:
 
     // True when the event was a recording event (written into scene / pattern, the engine's current ones).
     bool onEvent(const engine::EngineEvent& e, int scene, int pattern);
+    // A recorded note ("as played"): the note itself (overdub replaces the same pitch within a 1/32) plus the
+    // step's FULL approximation; EngineEvent::RecordedNote.
+    bool onNote(const engine::EngineEvent& e, int scene, int pattern);
     // Once per UI frame: the pass ends when REC is off or the transport is not running.
     void update(bool armed, bool running);
 

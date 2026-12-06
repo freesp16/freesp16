@@ -45,7 +45,7 @@ using TrackSteps = std::array<StepCell, core::kStepsPerPattern>;
 // (1/16); a 64-step pattern spans 7680 ticks.
 inline constexpr int kNoteTicksPerQuarter = 480;
 inline constexpr int kNoteTicksPerStep = 120;
-inline constexpr int kMaxNoteTicks = base::kStepsPerPattern * kNoteTicksPerStep;
+inline constexpr int kMaxNoteTicks = core::kStepsPerPattern * kNoteTicksPerStep;
 
 struct Note // 8 bytes; ≤ 1024 a pattern
 {

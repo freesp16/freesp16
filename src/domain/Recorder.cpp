@@ -1,9 +1,11 @@
 #include "domain/Recorder.h"
 
+#include "domain/ModelSlots.h"
 #include "domain/NoteEdits.h"
 
 #include "edit/CommandBus.h"
 #include "edit/Commands.h"
+#include "edit/SetValue.h"
 #include "engine/EngineEvent.h"
 #include "model/Project.h"
 #include "params/Params.h"
@@ -58,7 +60,8 @@ bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
             bus_.execute(std::make_unique<edit::SetStepCell>(at, cell));
         }
         // The step's notes ("as played") go with their step (v1's erase: the whole step).
-        domain::clearNotesOfSteps(bus_, at, std::uint64_t {1} << step);
+        domain::clearNotesOfSteps(bus_, domain::TrackPattern {s.value(), p.value(), t.value()},
+                                  std::uint64_t {1} << step);
         ++erased_;
         return true;
     }

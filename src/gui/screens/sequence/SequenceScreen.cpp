@@ -17,6 +17,8 @@
 // seq.shift has no catalogue row (v1 kept it as a parameter): a screen-local column.
 #include "gui/screens/sequence/SequenceView.h"
 
+#include "deck/boards/sp16/Controls.h"
+
 #include "model/Pattern.h"
 
 #include "gui/core/Columns.h"
@@ -162,17 +164,17 @@ public:
     {
         if (host_ == nullptr)
             return false;
-        if (hal::isStep(e.control) && (e.kind == Kind::Press || e.kind == Kind::Release))
+        if (sp16::isStep(e.control) && (e.kind == Kind::Press || e.kind == Kind::Release))
         {
-            stepKey(hal::indexOf(e.control), e.kind == Kind::Press);
+            stepKey(sp16::indexOf(e.control), e.kind == Kind::Press);
             return true;
         }
-        if (e.kind == Kind::Press && e.control >= hal::Control::Bar1 && e.control <= hal::Control::Bar4)
+        if (e.kind == Kind::Press && e.control >= sp16::Control::Bar1 && e.control <= sp16::Control::Bar4)
         {
-            selectBar(static_cast<int>(e.control) - static_cast<int>(hal::Control::Bar1) + 1);
+            selectBar(static_cast<int>(e.control) - static_cast<int>(sp16::Control::Bar1) + 1);
             return true;
         }
-        if (e.control == hal::Control::Selector && e.kind == Kind::Turn)
+        if (e.control == sp16::Control::Selector && e.kind == Kind::Turn)
         {
             if (! view().noteTrack)
             {
@@ -231,7 +233,7 @@ public:
             selectNote(at);
             return true;
         }
-        if (e.control == hal::Control::SelectorPush && e.kind == Kind::Press)
+        if (e.control == sp16::Control::SelectorPush && e.kind == Kind::Press)
         {
             if (! rollNotes_) // among the notes the push does nothing: the notes are chosen, not activated
                 activate(focus_, -1);
@@ -454,7 +456,7 @@ private:
         const auto& v = view();
         const int t = st.selectedTrack;
         m.track = t;
-        m.length = v.length;
+        m.length = v.trackLength > 0 ? v.trackLength : v.length; // TRACK LENGTH: past it the grid greys
         m.bar = bar();
         m.colour = theme::trackColour(padColour(h, t));
         m.muted = st.tracks[static_cast<std::size_t>((t - 1) & (core::kTracks - 1))].muted;
@@ -530,7 +532,8 @@ private:
         if (y >= lane.y) // the velocity lane: open the motion tab (the velocity graph)
         {
             (void) x;
-            host_->open("track.motion");
+            if (host_->open("track.motion"))
+                host_->setBackTarget("track.sequence"); // BACK returns to the roll, not to the track menu
             return true;
         }
         if (y >= keys.y && x < keys.x + keys.w) // the keys' strip: press + drag up/down zooms

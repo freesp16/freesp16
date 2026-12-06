@@ -32,6 +32,7 @@ public:
     void setPresenter(PopupPresenter* p) noexcept { presenter_ = p; }
 
     bool open(std::string_view screenId); // false: unknown screen (and not a popup the presenter knows)
+    void setBackTarget(std::string_view id) noexcept { backTarget_ = id; } // BACK goes there once
     void back();                          // closes the top popup first, then one level up
     void home();
 
@@ -54,6 +55,7 @@ private:
     const ScreenSpec* current_ = nullptr;
     std::array<std::string_view, kMaxDepth> titles_ {}, ids_ {};
     std::size_t depth_ = 0;
+    std::string_view backTarget_; // a one-shot BACK target (empty = the screen's static parent)
     struct Memory
     {
         std::string_view id;

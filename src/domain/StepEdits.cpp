@@ -29,13 +29,13 @@ bool inRange(int step, StepRange r) noexcept
 
 void commit(edit::CommandBus& bus, TrackPattern at, model::Pattern next, std::string_view label, edit::Coalesce c)
 {
-    next.syncNoteSteps(bus.project().scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))].noteTrackMask());
+    next.syncNoteSteps(bus.project().scenes[static_cast<std::size_t>(at.scene & (core::kScenes - 1))].noteTrackMask());
     bus.execute(edit::makeSetValue(label, patternValue(at.scene, at.pattern), std::move(next), c));
 }
 
 bool noteTrack(const model::Project& p, TrackPattern at) noexcept
 {
-    return p.scenes[static_cast<std::size_t>(at.scene & (base::kScenes - 1))].trackIsNote(at.track);
+    return p.scenes[static_cast<std::size_t>(at.scene & (core::kScenes - 1))].trackIsNote(at.track);
 }
 
 // A note track's notes move with its cells (SHIFT): the notes that start inside the range take the same rotation,
@@ -48,7 +48,7 @@ void rotateNotes(model::Pattern& p, int track, StepRange r, int detents) noexcep
     const int d = ((detents % r.count) + r.count) % r.count;
     if (d == 0)
         return;
-    const auto t = static_cast<std::uint8_t>(track & (base::kTracks - 1));
+    const auto t = static_cast<std::uint8_t>(track & (core::kTracks - 1));
     const int lo = r.first * model::kNoteTicksPerStep, span = r.count * model::kNoteTicksPerStep;
     for (auto& n : p.notes)
     {
@@ -180,10 +180,10 @@ int clearTriggers(edit::CommandBus& bus, TrackPattern at, std::uint64_t steps)
     if (noteTrack(bus.project(), at))
     {
         // A note track: the cleared steps lose their notes too (the grid and the notes are one and the same).
-        const auto t = static_cast<std::uint8_t>(at.track & (base::kTracks - 1));
+        const auto t = static_cast<std::uint8_t>(at.track & (core::kTracks - 1));
         std::erase_if(next.notes, [&](const model::Note& note) {
             const int s = note.start / model::kNoteTicksPerStep;
-            return note.track == t && s < base::kStepsPerPattern && (steps >> s & 1u) != 0;
+            return note.track == t && s < core::kStepsPerPattern && (steps >> s & 1u) != 0;
         });
     }
     if (next == now)

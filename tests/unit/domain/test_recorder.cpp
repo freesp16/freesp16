@@ -130,7 +130,7 @@ struct LiveRig
             io.out = out.data();
             io.numOut = engine::Engine::kOutputs;
             io.frames = engine::kBlockFrames;
-            core::rt::ScopedRealtimeThread rt;
+            base::rt::ScopedRealtimeThread rt;
             eng->process(io);
         }
         bridge.collect();
@@ -183,7 +183,7 @@ TEST_CASE("end to end: REC armed + PLAY, a pad hit is recorded into the current 
             io.out = out.data();
             io.numOut = engine::Engine::kOutputs;
             io.frames = engine::kBlockFrames;
-            core::rt::ScopedRealtimeThread rt;
+            base::rt::ScopedRealtimeThread rt;
             eng->process(io);
         }
         bridge.collect();

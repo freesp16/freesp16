@@ -28,6 +28,7 @@ void Navigator::setCurrent(const ScreenSpec* s, int direction)
 
 bool Navigator::open(std::string_view id)
 {
+    backTarget_ = {}; // an override belongs to the screen it was set on
     if (const auto* s = resolve(id))
     {
         if (s == current_)
@@ -54,13 +55,24 @@ void Navigator::back()
         presenter_->dismissTop();
         return;
     }
-    if (current_ == nullptr || current_->parent.empty())
+    if (current_ == nullptr)
         return; // HOME is the base of every screen
+    if (! backTarget_.empty())
+    {
+        const auto* target = resolve(backTarget_);
+        backTarget_ = {};
+        if (target != nullptr && target != current_)
+            setCurrent(target, -1);
+        return;
+    }
+    if (current_->parent.empty())
+        return;
     setCurrent(resolve(current_->parent), -1);
 }
 
 void Navigator::home()
 {
+    backTarget_ = {};
     if (presenter_ != nullptr)
         presenter_->dismissAll();
     if (const auto* root = resolve(kRoot); root != nullptr && root != current_)

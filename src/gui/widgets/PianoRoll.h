@@ -14,7 +14,7 @@
 
 #include "gui/core/Widget.h"
 
-#include "base/Limits.h"
+#include "core/Limits.h"
 
 #include <algorithm>
 #include <cmath>

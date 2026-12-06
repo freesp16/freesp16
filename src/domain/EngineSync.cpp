@@ -83,7 +83,7 @@ void EngineSync::installPattern(const model::Project& project, int scene, int pa
     const auto& sc = project.scenes[static_cast<std::size_t>(scene)];
     const auto& p = sc.patterns[static_cast<std::size_t>(pattern)];
     std::uint16_t noteTracks = 0;
-    for (int t = 0; t < base::kTracks; ++t)
+    for (int t = 0; t < core::kTracks; ++t)
         if (engine::notes::isNoteTrack(sc.tracks[static_cast<std::size_t>(t)].type))
             noteTracks = static_cast<std::uint16_t>(noteTracks | 1u << t);
     const auto* data = engine::seq::buildPattern(p, noteTracks);

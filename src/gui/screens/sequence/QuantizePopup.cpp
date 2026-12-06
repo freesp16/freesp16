@@ -97,9 +97,9 @@ public:
     {
         const int rows = static_cast<int>(kGrids.size());
         const float x = touch::x(e), y = touch::y(e);
-        if (e.kind == Kind::Turn && e.control >= hal::Control::Knob1 && e.control <= hal::Control::Knob6)
+        if (e.kind == Kind::Turn && e.control >= sp16::Control::Knob1 && e.control <= sp16::Control::Knob6)
         {
-            const int knob = static_cast<int>(e.control) - static_cast<int>(hal::Control::Knob1);
+            const int knob = static_cast<int>(e.control) - static_cast<int>(sp16::Control::Knob1);
             if (knob == 0) // swing
             {
                 swing_ = std::clamp(swing_ + e.value * 5, -50, 50);
@@ -114,14 +114,14 @@ public:
             }
             return false;
         }
-        if (e.control == hal::Control::Selector && e.kind == Kind::Turn)
+        if (e.control == sp16::Control::Selector && e.kind == Kind::Turn)
         {
             focus_ = std::clamp(focus_ + e.value, 0, rows);
             if (focus_ < rows)
                 row_ = focus_;
             return true;
         }
-        if (e.control == hal::Control::SelectorPush && e.kind == Kind::Press)
+        if (e.control == sp16::Control::SelectorPush && e.kind == Kind::Press)
         {
             if (focus_ == rows)
                 return apply();

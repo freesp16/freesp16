@@ -5,6 +5,7 @@
 #include "snapshot/Fixture.h"
 #include "snapshot/Screens.h"
 
+#include "deck/boards/sp16/Controls.h"
 #include "gui/screens/sequence/SequenceView.h"
 
 #include <catch_amalgamated.hpp>
@@ -47,7 +48,7 @@ struct NoteFixture
     void touch(float x, float y, std::int16_t phase)
     {
         hal::ControlEvent e;
-        e.control = hal::Control::Screen;
+        e.control = sp16::Control::Screen;
         e.kind = Kind::Touch;
         e.value = phase;
         e.x = static_cast<std::int16_t>(x / gui::touch::kToCanvas);
@@ -62,7 +63,7 @@ struct NoteFixture
     void wheel(int detents)
     {
         hal::ControlEvent e;
-        e.control = hal::Control::Selector;
+        e.control = sp16::Control::Selector;
         e.kind = Kind::Turn;
         e.value = static_cast<std::int16_t>(detents);
         event(e);
@@ -70,7 +71,7 @@ struct NoteFixture
     void knob(int n, int detents)
     {
         hal::ControlEvent e;
-        e.control = static_cast<hal::Control>(static_cast<int>(hal::Control::Knob1) + n - 1);
+        e.control = static_cast<hal::Control>(static_cast<int>(sp16::Control::Knob1) + n - 1);
         e.kind = Kind::Turn;
         e.value = static_cast<std::int16_t>(detents);
         event(e);
@@ -113,7 +114,7 @@ TEST_CASE("snapshot.track_sequence.notes: the roll alone is the screen; a tap ne
     const auto menu = snapshot::render(f.fx.settle());
     snapshot::writePpm(menu, std::string(APP_ARTIFACT_DIR) + "/sequence_notes_quantize.ppm");
     hal::ControlEvent back;
-    back.control = hal::Control::Back;
+    back.control = sp16::Control::Back;
     back.kind = Kind::Press;
     f.event(back);
     CHECK(f.fx.shell->current().id == "track.sequence");
@@ -126,7 +127,7 @@ TEST_CASE("snapshot.track_sequence.notes: the velocity lane opens MOTION; BACK r
     CHECK(f.fx.shell->current().id == "track.motion");
     f.touch(640, kLaneY, gui::touch::kUp);
     hal::ControlEvent back;
-    back.control = hal::Control::Back;
+    back.control = sp16::Control::Back;
     back.kind = Kind::Press;
     f.event(back);
     CHECK(f.fx.shell->current().id == "track.sequence");
@@ -182,7 +183,7 @@ TEST_CASE("snapshot.track_sequence.notes: a step key is the trigger while the ro
     // Step key 10 of the shown bar (the screen captures the step keys; the body edits the notes): an empty step
     // gets the track's NOTE 1, so its trigger lights with everything else.
     hal::ControlEvent press;
-    press.control = static_cast<hal::Control>(static_cast<int>(hal::Control::Step1) + 9);
+    press.control = static_cast<hal::Control>(static_cast<int>(sp16::Control::Step1) + 9);
     press.kind = Kind::Press;
     f.event(press);
     hal::ControlEvent release = press;

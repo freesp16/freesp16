@@ -126,7 +126,7 @@ TEST_CASE("track area: a note track's step key (seq.stepNote) and CLEAR take the
           "[app][track][notes]")
 {
     Area a;
-    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {3});
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {3});
     a.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
     auto& pat = a.edit().scenes[0].patterns[0];
     pat.length = 32;

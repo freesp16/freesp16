@@ -105,7 +105,7 @@ inline edit::ExchangeSlot<model::MidiPortSettings> midiOutValue() noexcept
 inline edit::ExchangeSlot<model::MidiSettings> midiValue() noexcept
 {
     return {[](model::Project& p, const edit::StructuralChange&) noexcept -> model::MidiSettings& { return p.midi; },
-            {edit::Structure::MidiSettings, base::Scope::project(), {}}};
+            {edit::Structure::MidiSettings, core::Scope::project(), {}}};
 }
 
 inline edit::ExchangeSlot<model::Track> trackValue(int scene, int track) noexcept

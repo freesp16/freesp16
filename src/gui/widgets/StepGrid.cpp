@@ -24,15 +24,16 @@ int StepGrid::stepAt(float x, float y) noexcept
 void StepGrid::draw(DrawList& dl, const UiContext& ctx, const StepGridModel& m)
 {
     const auto& p = ctx.palette;
-    const float cellY = top + numbers;
+    dl.fill(kPanel, p.surface1, tk::radiusM);
+    const float cellY = kCellY;
     const float muted = m.muted ? 0.4f : 1.0f;
+    const auto colour = theme::withOpacity(m.colour, muted);
     for (int n = 1; n <= kStepsPerBar; ++n)
     {
-        const RectF r {kCellX0 + kPitch * static_cast<float>(n - 1), cellY, kCellW, cellH};
+        const RectF r {kCellX0 + kPitch * static_cast<float>(n - 1), cellY, kCellW, kCellH};
         // Past the track's length (TRACK LENGTH): kept but not played, greyed to a quarter.
         const bool past = (m.bar - 1) * kStepsPerBar + n > m.length;
         const float dim = past ? 0.25f * muted : muted;
-        const auto colour = theme::withOpacity(m.colour, dim);
         const float cx = r.x + r.w / 2;
         const bool boxed = (n - 1) % 4 == 0; // 1, 5, 9, 13 (UID-751)
         const float digitY = cellY - 16;

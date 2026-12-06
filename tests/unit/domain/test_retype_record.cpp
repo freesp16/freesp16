@@ -68,7 +68,7 @@ struct Rig
 
     void setType(int track, double type)
     {
-        const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {track});
+        const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {track});
         bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, type));
     }
 
@@ -91,9 +91,9 @@ TEST_CASE("a track retyped to Midi records its pads from the first pass")
     r.perf.setPadMode(domain::PadMode::Scale);
     r.perf.setSelected(0);
     r.run(2);
-    r.triggers.padHit(base::PadIndex {0}, 100, 0); // the panel's fast path: a raw pad hit, the engine resolves it
+    r.triggers.padHit(0, 100, 0); // the panel's fast path: a raw pad hit, the engine resolves it
     r.run(2);
-    r.triggers.padRelease(base::PadIndex {0}, 0);
+    r.triggers.padRelease(0, 0);
     r.run(2);
 
     CHECK(r.rec.recorded() >= 1);

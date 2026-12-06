@@ -308,7 +308,7 @@ TEST_CASE("a switch queued elsewhere (SCENE MANAGER, MIDI) is adopted as pending
 TEST_CASE("a note track's step key works on the notes, and its grid follows them")
 {
     Rig r;
-    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {3});
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {3});
     r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0)); // MIDI
     r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::MidiNote, scope, 62.0)); // NOTE 1 = D4
     const auto& notes = r.bus.project().scenes[0].patterns[0].notes;
@@ -340,7 +340,7 @@ TEST_CASE("a note track's step key works on the notes, and its grid follows them
 TEST_CASE("a note track's PATTERN + pad clear takes its notes with its grid; the length repeats the notes")
 {
     Rig r;
-    const auto scope = base::Scope::ofTrack(base::SceneIndex {0}, base::TrackIndex {3});
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {0}, core::TrackIndex {3});
     r.bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 4.0)); // PLUGIN
     // The track's notes, as a recording leaves them (one command through the bus, so the test can undo past it).
     {
@@ -348,7 +348,7 @@ TEST_CASE("a note track's PATTERN + pad clear takes its notes with its grid; the
         p->notes = {{3, 60, 100, 4 * model::kNoteTicksPerStep, 120}, {3, 64, 100, 4 * model::kNoteTicksPerStep + 30, 60}};
         p->sanitizeNotes();
         p->syncNoteSteps(1u << 3);
-        r.bus.execute(edit::makeExchange("NOTE", edit::patternSlot(base::SceneIndex {0}, base::PatternIndex {0}), std::move(p)));
+        r.bus.execute(edit::makeExchange("NOTE", edit::patternSlot(core::SceneIndex {0}, core::PatternIndex {0}), std::move(p)));
     }
     REQUIRE(r.bus.project().scenes[0].patterns[0].notes.size() == 2);
     CHECK(r.perf.stepTrig(0, 0, 3, 4) == 1);

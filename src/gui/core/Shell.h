@@ -86,6 +86,7 @@ public:
 
     // ScreenHost
     bool open(std::string_view id) override;
+    void setBackTarget(std::string_view id) override { nav_.setBackTarget(id); }
     void back() override;
     void home() override;
     void selectTrack(int track1Based) override;

@@ -66,6 +66,9 @@ class ScreenHost
 public:
     virtual ~ScreenHost() = default;
     virtual bool open(std::string_view id) = 0;
+    // BACK's target for the next leave of the current screen, once (a screen opened out of the graph's parent
+    // chain, as the roll's MOTION lane): the default is the screen's static parent.
+    virtual void setBackTarget(std::string_view) {}
     virtual void back() = 0;
     virtual void home() = 0;
     virtual void selectTrack(int track1Based) = 0;

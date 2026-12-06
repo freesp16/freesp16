@@ -131,7 +131,6 @@ TEST_CASE("domain: MOTION clears a step's lock, a lane, or every lane of the tra
     CHECK(bus.project().scenes[1].patterns[2] == before);
 }
 
-<<<<<<< HEAD
 TEST_CASE("TRACK LENGTH: 1–64 per track, the pattern's length follows the pattern, undoable, non-destructive")
 {
     edit::CommandBus bus;
@@ -150,13 +149,14 @@ TEST_CASE("TRACK LENGTH: 1–64 per track, the pattern's length follows the patt
     CHECK(bus.undo()); // a run of TRACK LENGTH edits (the rotary's detents) is one undo step
     CHECK(bus.project().scenes[0].patterns[0].trackLength[4] == 0);
     CHECK(bus.project().scenes[0].patterns[0].trackSteps(4) == 16);
-=======
+}
+
 namespace
 {
 // A note track (MIDI) at scene 1, track 5, with notes on steps 0, 4 (two, a chord) and 6.
 void makeNoteTrack(edit::CommandBus& bus)
 {
-    const auto scope = base::Scope::ofTrack(base::SceneIndex {1}, base::TrackIndex {5});
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {1}, core::TrackIndex {5});
     bus.execute(std::make_unique<edit::SetParam>(params::ParamId::TrackType, scope, 2.0));
     auto& p = pat(bus);
     p.length = 16;
@@ -205,7 +205,7 @@ TEST_CASE("domain: a note track's step key (stepNote) puts NOTE 1 on an empty st
 {
     edit::CommandBus bus;
     makeNoteTrack(bus);
-    const auto scope = base::Scope::ofTrack(base::SceneIndex {1}, base::TrackIndex {5});
+    const auto scope = core::Scope::ofTrack(core::SceneIndex {1}, core::TrackIndex {5});
     bus.execute(std::make_unique<edit::SetParam>(params::ParamId::MidiNote, scope, 55.0)); // NOTE 1 = G3
     CHECK(domain::noteOneOf(bus.project(), 1, 5) == 55);
     CHECK(domain::noteOneOf(bus.project(), 1, 4) == 60); // a sample track: the default
@@ -226,6 +226,5 @@ TEST_CASE("domain: a note track's step key (stepNote) puts NOTE 1 on an empty st
     pat(bus).cells[5][12].trig = model::Trig::Param;
     CHECK(domain::stepNote(bus, kAt, 12));
     CHECK(pat(bus).cells[5][12].trig == model::Trig::Full);
-    CHECK_FALSE(domain::stepNote(bus, kAt, base::kStepsPerPattern));
->>>>>>> 88adafc5 (A note track's grid follows its notes: one source of truth for MIDI / AS-1 / PLUGIN)
+    CHECK_FALSE(domain::stepNote(bus, kAt, core::kStepsPerPattern));
 }
