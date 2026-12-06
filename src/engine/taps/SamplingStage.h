@@ -63,7 +63,7 @@ constexpr bool isResample(Source s) noexcept { return s == kSourceResample; }
 constexpr bool isMonoSource(Source s) noexcept { return ! isResample(s) && model::input::decode(s).mono; }
 // REC QUANTIZE: the wait of each index in beats (quarter notes); 0 = OFF.
 inline constexpr std::array<int, 6> kQuantizeBeats {0, 1, 2, 4, 8, 16}; // lint-ok: beat values
-inline constexpr int kMaxRecBars = 8;          // REC LENGTH 1–8 bars (A p.83)
+inline constexpr int kMaxRecBars = 16;         // REC LENGTH 1–16 bars (the user's spec)
 inline constexpr double kOffSeconds = 32.0;    // REC LENGTH OFF
 inline constexpr double kMaxTakeSeconds = 64.0;
 inline constexpr int kMaxPreRollMs = 100;

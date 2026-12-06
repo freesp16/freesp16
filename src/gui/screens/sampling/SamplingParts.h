@@ -211,7 +211,7 @@ inline int formatThreshold(const void*, float v, char* buf, int n) noexcept
 }
 inline int formatRecLength(const void*, float v, char* buf, int n) noexcept // SMP-005
 {
-    static constexpr std::string_view kLabels[] = {"OFF", "1 BAR", "2 BAR", "3 BAR", "4 BAR"};
+    static constexpr std::string_view kLabels[] = {"OFF", "1 BAR", "2 BAR", "3 BAR", "4 BAR", "8 BAR", "16 BAR"};
     return formatLabel(kLabels, v, buf, n);
 }
 inline int formatQuantize(const void*, float v, char* buf, int n) noexcept // ours: the take waits for the boundary
@@ -225,7 +225,8 @@ inline int formatTrack(const void*, float v, char* buf, int n) noexcept
 }
 inline int formatLiveLength(const void*, float v, char* buf, int n) noexcept // SMP-021 (LIVE SAMPLING's strip text)
 {
-    static constexpr std::string_view kLabels[] = {"1/4 BAR", "1/2 BAR", "1 BAR", "2 BARS", "4 BARS", "8 BARS"};
+    static constexpr std::string_view kLabels[] = {"1/4 BAR", "1/2 BAR", "1 BAR", "2 BARS", "4 BARS", "8 BARS",
+                                                   "16 BARS"};
     return formatLabel(kLabels, v, buf, n);
 }
 inline int formatOffOn(const void*, float v, char* buf, int n) noexcept
@@ -264,10 +265,10 @@ inline const std::array<ColumnSpec, kSamplingSettings>& settingColumns()
     static const std::array<ColumnSpec, kSamplingSettings> columns = {{ // rt-ok: message thread, built once
         makeColumn("SOURCE", K::Enum, 0, kSourceMax, &formatSource),
         makeColumn("REC THRESHOLD", K::Integer, 0, 42, &formatThreshold),
-        makeColumn("REC LENGTH", K::Enum, 0, 4, &formatRecLength),
+        makeColumn("REC LENGTH", K::Enum, 0, 6, &formatRecLength),
         makeColumn("REC QUANTIZE", K::Enum, 0, 5, &formatQuantize),
         makeColumn("TRACK", K::Integer, 0, core::kTracks - 1, &formatTrack),
-        makeColumn("REC LENGTH", K::Enum, 0, 5, &formatLiveLength),
+        makeColumn("REC LENGTH", K::Enum, 0, 6, &formatLiveLength),
         makeColumn("LOOP AFTER REC", K::Bool, 0, 1, &formatOffOn),
         makeColumn("NUDGE", K::Integer, -200000, 200000, &formatFrames, 64, true),
         makeColumn("SAVE TO", K::Enum, 0, 0, &formatSaveTo),

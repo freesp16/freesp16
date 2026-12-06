@@ -55,7 +55,7 @@ int gridFrame(const BlockContext& ctx, const BlockBuffers::Timing& timing, doubl
               double& beatsLeft) noexcept;
 
 // REC LENGTH of live sampling in beats (quarter notes); index kLiveManual = MANUAL.
-inline constexpr std::array<double, 7> kLiveBeats {0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0}; // lint-ok: beat values
+inline constexpr std::array<double, 9> kLiveBeats {0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0};
 inline constexpr int kLiveManual = static_cast<int>(kLiveBeats.size());
 inline constexpr int kDefaultLiveLength = 4; // 4 beats = 1 bar
 inline constexpr double kMaxLiveSeconds = 64.0;

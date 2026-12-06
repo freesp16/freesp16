@@ -298,6 +298,21 @@ public:
             start = std::clamp<std::int64_t>(start + detents * step, 0, end - 1);
         else
             end = std::clamp<std::int64_t>(end + detents * step, start + 1, s.frames);
+        // GRID SNAP on a coarse move: the cursor lands on the take's bar line (the fine step never snaps).
+        if (! fine)
+        {
+            const double bf = barFrames();
+            if (bf > 0)
+            {
+                const auto snap = [bf](std::int64_t v) {
+                    return static_cast<std::int64_t>(std::llround(static_cast<double>(v) / bf) * bf);
+                };
+                if (column0 == kColSelStart)
+                    start = std::clamp<std::int64_t>(snap(start), 0, end - 1);
+                else
+                    end = std::clamp<std::int64_t>(snap(end), start + 1, s.frames);
+            }
+        }
         active_ = column0 == kColSelStart ? 0 : 2;
         setSelection(start, end);
         return true;
@@ -350,7 +365,9 @@ private:
         m.colour = theme::trackColour(padColour(*host_, track() + 1));
         m.overview = s.empty() ? nullptr : s.overview;
         m.frames = s.frames;
-        m.gridCount = 0;
+        const double bf = barFrames();
+        m.gridCount = s.empty() || bf <= 0 ? 0
+                                           : std::clamp(static_cast<int>(std::llround(s.frames / bf)), 0, 64);
         std::int64_t start = 0, end = 0;
         if (! s.empty())
             selection(start, end);
@@ -418,6 +435,20 @@ private:
             host_->command({"sampling.stop", track(), scene(), 0});
         else
             host_->command({"sampling.record", track(), scene(), 0});
+    }
+
+    // The take's bar length in frames (the grid the editor draws and the cursors snap to); 0 = no grid (the take
+    // recorded with REC LENGTH OFF).
+    double barFrames() const
+    {
+        const auto* hb = hub();
+        if (hb == nullptr)
+            return 0;
+        const int bars = hb->status.takeBars.load(std::memory_order_relaxed);
+        const double bpm = static_cast<double>(std::max(20.0f, hb->status.takeBpm.load(std::memory_order_relaxed)));
+        if (bars <= 0 || bpm <= 0)
+            return 0;
+        return static_cast<double>(bars) * 4.0 * 60.0 / bpm * hb->sampleRate;
     }
 
     // The editor span of a take: REC LENGTH bars at the take's tempo, else 4 s doubling as the take grows.

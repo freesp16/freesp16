@@ -287,6 +287,10 @@ int run(hal::PlatformSettings settings)
                          format.periodFrames, format.periods, format.inputChannels, format.outputChannels);
             // The frames from a rendered frame to the speaker: the playhead and a pad hit's recorded step use it.
             engine->setOutputLatency(static_cast<int>(audio->stats().outputLatencyFrames));
+            // The capture's own staleness for a live take's grid alignment (the deck codec keeps up to two device
+            // periods of capture history before the read): the ring cut lands on the marker, not ~11 ms before it.
+            if (const std::int64_t inLat = audio->stats().inputLatencyFrames; inLat > 0)
+                engine->bridge().control(engine::bridge::ControlId::SamplingLatency, static_cast<float>(inLat));
         }
         else
             DECK_LOG_ERROR("audio", "%s: %s (%s)", request.id.c_str(), started.error().message.c_str(),

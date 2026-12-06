@@ -64,7 +64,8 @@ constexpr int kChunk = 4096;
 // Ring length: the longest take plus room for PRE-ROLL, the input latency and a live take's margins.
 constexpr double kRingSeconds = engine::taps::kMaxTakeSeconds + 8.0;
 // LIVE SAMPLING's REC LENGTH (bars, live.length) → the LiveSampler's length index (beats; 8 bars clamps to 16 beats).
-constexpr std::array<int, 6> kLiveLengthIndex {2, 3, 4, 5, 6, 6};
+constexpr std::array<int, 7> kLiveLengthIndex {2, 3, 4, 5, 6, 7, 8};
+constexpr std::array<int, 7> kRecLengthBars {0, 1, 2, 3, 4, 8, 16}; // the REC LENGTH index's bars (0 = OFF)
 
 struct Take
 {
@@ -161,11 +162,14 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
         {
         case gui::screens::kSmpSource: control(ControlId::SamplingSource, static_cast<float>(v)); break;
         case gui::screens::kSmpThreshold: control(ControlId::SamplingThreshold, static_cast<float>(v)); break;
-        case gui::screens::kSmpLength: control(ControlId::SamplingLength, static_cast<float>(v)); break;
+        case gui::screens::kSmpLength:
+            control(ControlId::SamplingLength,
+                    static_cast<float>(kRecLengthBars.at(static_cast<std::size_t>(std::clamp(v, 0, 6)))));
+            break;
         case gui::screens::kSmpQuantize: control(ControlId::SamplingQuantize, static_cast<float>(v)); break;
         case gui::screens::kLiveLength:
             control(ControlId::LiveLength,
-                    static_cast<float>(kLiveLengthIndex[static_cast<std::size_t>(std::clamp(v, 0, 5))]));
+                    static_cast<float>(kLiveLengthIndex[static_cast<std::size_t>(std::clamp(v, 0, 6))]));
             break;
         case gui::screens::kLiveLoopAfterRec: control(ControlId::LiveLoopAfterRec, 0, v != 0); break;
         case gui::screens::kLiveNudge: control(ControlId::LiveNudge, static_cast<float>(v)); break;

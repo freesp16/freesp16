@@ -144,6 +144,7 @@ void EngineSync::apply(const edit::ChangeSet& changes, const model::Project& pro
             installProject(project); // covers everything else in the set
             return;
         }
+    bool bankProgram = false;
     for (const auto& c : changes.params())
     {
         // TYPE is structural for the engine (the voice bank, the note routing, the record gates): a retyped
@@ -154,8 +155,14 @@ void EngineSync::apply(const edit::ChangeSet& changes, const model::Project& pro
             installScene(project, c.scope.scene.value());
             continue;
         }
+        // BANK / PROGRAM of a MIDI track: the synth hears the new sound at once, not at the next scene change.
+        if (c.id == params::ParamId::MidiBankMsb || c.id == params::ParamId::MidiBankLsb ||
+            c.id == params::ParamId::MidiProgram)
+            bankProgram = true;
         sendParam(project, c);
     }
+    if (bankProgram)
+        bridge_.control(engine::bridge::ControlId::MidiBankProgram, 0.0f);
     // Structural changes: each scene image / pattern once per set, however many changes name it.
     std::uint16_t scenes = 0, motions = 0, samplesAll = 0;
     std::array<std::uint64_t, core::kScenes> patterns {};

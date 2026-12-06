@@ -44,7 +44,7 @@ using smp::LiveState;
 
 constexpr int kRailRec = 0, kRailSource = 1, kRailLimiter = 2, kRailUnload = 3, kRailSave = 4;
 constexpr int kColTrack = 0;
-constexpr float kLiveBars[] = {0.25f, 0.5f, 1, 2, 4, 8}; // live.length
+constexpr float kLiveBars[] = {0.25f, 0.5f, 1, 2, 4, 8, 16}; // live.length
 
 class LiveSampling final : public Widget, public RailOwner, public StripOwner
 {
@@ -109,7 +109,7 @@ public:
             f.takeStart = s.liveStart.load(std::memory_order_relaxed);
             f.takeLength = s.liveLength.load(std::memory_order_relaxed);
         }
-        const int lengthIndex = std::clamp(static_cast<int>(std::lround(settings_.get(kLiveLength))), 0, 5);
+        const int lengthIndex = std::clamp(static_cast<int>(std::lround(settings_.get(kLiveLength))), 0, 6);
         f.bars = kLiveBars[lengthIndex];
         f.colour = theme::trackColour(padColour(*host_, target() + 1));
         ring_.setFeed(f);
