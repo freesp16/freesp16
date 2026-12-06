@@ -76,6 +76,7 @@ private:
     surface::InputRouter router_;
     std::unique_ptr<UnitSection> unitSection_; // the controls only this unit has (app/units; null: none)
     double settingsReadMs_ = -1e12, lampsMs_ = -1e12;
+    std::array<std::uint16_t, 16> noteHits_ {}; // the router's hits counters last seen (a change = the track sounded)
     bool changed_ = true;
 };
 } // namespace app

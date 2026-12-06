@@ -208,6 +208,16 @@ bool SurfaceHost::frame(double nowMs, const engine::UiFeed* feed)
             unitSection_->frame(*feed, perf_.nudging() != 0);
         perf_.observe(feed->playing, feed->scene, feed->pattern, feed->blocks);
         perf_.observeQueued(feed->pendingScene, feed->pendingPattern);
+        if (engine_ != nullptr)
+            for (int t = 0; t < 16; ++t) // a track that sounded (a note of it played): its lamp and tile flash
+            {
+                const auto hits = engine_->engine().router().hits(t);
+                if (hits != noteHits_[static_cast<std::size_t>(t)])
+                {
+                    noteHits_[static_cast<std::size_t>(t)] = hits;
+                    router_.noteHit(t, nowMs);
+                }
+            }
     }
     if (engine_ != nullptr)
     {

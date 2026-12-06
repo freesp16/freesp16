@@ -196,6 +196,12 @@ void PadModes::hit(int track, int pad, double nowMs)
     shell_.trackHit(track, nowMs);
 }
 
+void PadModes::noteHit(int track, double nowMs)
+{
+    lastHit_[static_cast<std::size_t>(track & (core::kTracks - 1))] = nowMs;
+    shell_.trackHit(track, nowMs);
+}
+
 void PadModes::pad(int pad, int velocity, bool pressed, double nowMs)
 {
     if (pad < 0 || pad >= core::kPads)

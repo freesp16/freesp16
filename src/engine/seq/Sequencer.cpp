@@ -337,48 +337,60 @@ void Sequencer::emitNotes(const Where& w, double a, double b, notes::NoteRouter&
     const double tickPpq = kStepPpq / model::kNoteTicksPerStep; // one tick in PPQ
     const double lo = a - kEpsPpq, hi = b - kEpsPpq;
     const int len = pd->length > 0 ? pd->length : 1;
+    const double passPpq = len * kStepPpq;
     const double p0 = p0_, ppf = ppf_;
+    // A block can span a pass boundary (16 steps = 4 quarters ≈ half a second): the notes of BOTH passes the window
+    // reaches must fire, or a note at the pattern's start goes silent on every loop after the first pass. The passes
+    // the window [lo, hi) reaches, from the pass `w` names (its tick 0 sits at w.start):
+    int passLo = static_cast<int>(std::floor((lo - w.start) / passPpq));
+    if (passLo < 0)
+        passLo = 0; // nothing before the run's first pass
+    const int passHi = static_cast<int>(std::floor((hi - w.start) / passPpq));
     // Notes are sorted by start: the first one that can still sound into the window (a longer note before it may
-    // reach in) — an over-estimate of one step back per 120-tick length would do; the simple scan from the window's
-    // start minus the longest note is exact and cheap (notes ≤ kMaxNotes, sorted).
+    // reach in) — the simple scan from the window's start minus the longest note is exact and cheap.
     std::size_t i = 0;
     const int reach = static_cast<int>(std::max(0.0, std::floor((lo - w.start) / tickPpq)));
     while (i < pd->notes.size() && pd->notes[i].start + model::kMaxNoteTicks <= reach)
         ++i;
-    for (; i < pd->notes.size(); ++i)
+    for (int pass = passLo; pass <= passHi; ++pass)
     {
-        const auto& n = pd->notes[i];
-        const double at = w.start + n.start * tickPpq;
-        if (at >= hi)
-            break;
-        const int maxStart = len * model::kNoteTicksPerStep;
-        if (n.start >= maxStart)
-            continue; // hidden: beyond the pattern's length
-        const double end = at + std::min<int>(n.length, maxStart - n.start) * tickPpq;
-        if (at < lo)
-            continue; // started before this window: the window that held its start pushed it (the windows tile [p0, p1))
-        const int frame = frameAt(at, p0, ppf);
-        if (frame >= frameEnd)
-            continue; // the old pattern's events stop before the boundary frame
-        notes::NoteEvent e {};
-        e.track = n.track;
-        e.velocity = n.velocity;
-        e.kind = notes::NoteKind::On;
-        e.source = notes::NoteSource::Sequencer;
-        e.frame = static_cast<std::uint8_t>(frame);
-        e.ducks = true;
-        e.keyed = true; // the note plays exactly its key (MidiOutGen skips the track's NOTE chord)
-        e.key = n.note;
-        e.noteTicks = n.length; // the wire Off lands at the note's own end, not the track's LENGTH
-        e.noteId = router.newNoteId();
-        if (! router.push(e))
+        const double base = w.start + pass * passPpq;
+        for (; i < pd->notes.size(); ++i)
         {
-            ++routerDropped_;
-            continue;
+            const auto& n = pd->notes[i];
+            const double at = base + n.start * tickPpq;
+            if (at >= hi)
+                break;
+            const int maxStart = len * model::kNoteTicksPerStep;
+            if (n.start >= maxStart)
+                continue; // hidden: beyond the pattern's length
+            const double end = at + std::min<int>(n.length, maxStart - n.start) * tickPpq;
+            if (at < lo)
+                continue; // started before this window: the window that held its start pushed it
+            const int frame = frameAt(at, p0, ppf);
+            if (frame >= frameEnd)
+                continue; // the old pattern's events stop before the boundary frame
+            notes::NoteEvent e {};
+            e.track = n.track;
+            e.velocity = n.velocity;
+            e.kind = notes::NoteKind::On;
+            e.source = notes::NoteSource::Sequencer;
+            e.frame = static_cast<std::uint8_t>(frame);
+            e.ducks = true;
+            e.keyed = true; // the note plays exactly its key (MidiOutGen skips the track's NOTE chord)
+            e.key = n.note;
+            e.noteTicks = n.length; // the wire Off lands at the note's own end, not the track's LENGTH
+            e.noteId = router.newNoteId();
+            if (! router.push(e))
+            {
+                ++routerDropped_;
+                continue;
+            }
+            ++pushed_;
+            const auto frames = std::llround((end - at) / ppf);
+            scheduleOff(n.track, e.noteId, blockStart_ + frame + (frames < 1 ? 1 : frames), router);
         }
-        ++pushed_;
-        const auto frames = std::llround((end - at) / ppf);
-        scheduleOff(n.track, e.noteId, blockStart_ + frame + (frames < 1 ? 1 : frames), router);
+        i = 0; // the next pass scans the notes from the top (its tick 0 is the pattern's tick 0)
     }
 }
 

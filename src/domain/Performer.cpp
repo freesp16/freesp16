@@ -496,6 +496,17 @@ bool Performer::setPatternLength(int scene, int pattern, int steps)
             }
         }
         copy->sanitizeNotes();
+        // The new bars' p-locks repeat with their steps (the triggers' parameter settings are part of the trigger).
+        const int bars = (n + src.length - 1) / src.length;
+        const auto oldLocks = copy->locks;
+        for (int b = 1; b < bars; ++b)
+            for (const auto& l : oldLocks)
+                if (l.step < src.length)
+                {
+                    auto repeat = l;
+                    repeat.step = static_cast<std::uint8_t>(l.step + b * src.length);
+                    copy->setLock(repeat);
+                }
     }
     copy->length = n;
     copy->syncNoteSteps(sceneMask(scene));

@@ -47,6 +47,9 @@ public:
     // Chord actions on a pad press.
     void solo(int pad, double nowMs);
     void muteOthers(int pad, double nowMs);
+    // A note the track sounded (the sequencer's, a MIDI key's): its lamp flash and the HOME tile's (the router's
+    // hits counter drives it — the router is the only place every sounded note passes).
+    void noteHit(int track, double nowMs);
     void pause(int pad, int velocity, double nowMs); // SHIFT + pad: the engine pauses that track
     void usedWhileHeld() noexcept { soloUsed_ = true; } // a chord used a pad while MUTE was held
     // Once per UI frame: the held mode key's hold time; the selection made elsewhere (rotary, HOME) to the engine.
@@ -78,6 +81,9 @@ private:
     void select(int track);
     bool selectedIsNoteTrack() const noexcept;
     void hit(int track, int pad, double nowMs);
+    // A note the track sounded (the sequencer's, a MIDI key's): its lamp flash and the HOME tile's (the router's
+    // hits counter drives it — the router is the only place every sounded note passes).
+
 
     domain::Performer& perf_;
     ShellPort& shell_;

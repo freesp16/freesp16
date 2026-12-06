@@ -698,3 +698,27 @@ TEST_CASE("probe: a keyed pattern note carries its own length to the wire (MIDI 
     CHECK(ons[0].e.keyed);
     CHECK(ons[0].e.noteTicks == 480); // the wire Off lands at the note's own end, not the track's LENGTH
 }
+
+TEST_CASE("probe: a note at tick 0 loops — it fires on every pass", "[seq][notes][probe]")
+{
+    Rig r;
+    model::Pattern p = pattern(16, 0, {});
+    p.notes = {{0, 60, 100, 0, 120}, {0, 62, 100, 240, 120}};
+    const auto* d = engine::seq::buildPattern(p, 1u << 0);
+    r.owned.push_back(d);
+    r.seq.install(0, 0, d);
+    r.seq.setNoteRoot(0, 0, 60);
+    r.seq.setNoteGate(0, 0, false);
+    r.clock.play();
+    r.runUntilPpq(3.0); // pass 1 = steps 0–15 (4.0 ppq)… run into pass 2's start
+    r.runUntilPpq(5.0);
+    const auto ons = r.of(NoteKind::On, 0);
+    for (const auto& o : ons)
+        WARN("on key=" << static_cast<int>(o.e.key) << " frame=" << o.frame);
+    // Pass 1: the notes at tick 0 and 240; pass 2: both again.
+    REQUIRE(ons.size() == 4);
+    CHECK(ons[0].e.key == 60);
+    CHECK(ons[1].e.key == 62);
+    CHECK(ons[2].e.key == 60); // the loop: tick 0 again on pass 2
+    CHECK(ons[3].e.key == 62);
+}

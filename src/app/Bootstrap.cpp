@@ -412,7 +412,7 @@ int run(hal::PlatformSettings settings)
     const bool powerKey = platform.caps().standby;
     bool standbyByKey = false; // the request came from the POWER key (not AUTO STANDBY)
     loop.setControlHook(
-        [&gui, &strip, &standby, &standbyByKey, powerKey](const hal::ControlEvent& e)
+        [&gui, &strip, &standby, &standbyByKey, powerKey, &samples](const hal::ControlEvent& e)
         {
             if (powerKey && e.control == sp16::Control::Power && e.kind == hal::ControlEvent::Kind::Press)
             {
@@ -421,6 +421,11 @@ int run(hal::PlatformSettings settings)
                 standby.request();
                 return;
             }
+            // The browser's preview is not the transport: PLAY and STOP end it (it kept sounding over the
+            // pattern — the "double playback" at the play press).
+            if ((e.control == sp16::Control::Play || e.control == sp16::Control::Stop) &&
+                e.kind == hal::ControlEvent::Kind::Press)
+                samples.preview().stop();
             strip.observe(e);
             if (gui)
                 gui->control(e, static_cast<double>(base::os::monotonicNs()) / 1e6);

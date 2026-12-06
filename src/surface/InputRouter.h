@@ -78,6 +78,7 @@ public:
     bool directPads() const noexcept { return direct_; }
     void frame(double nowMs);
     void lamps(LampFrame& f, const LampFeed& feed, double nowMs) const;
+    void noteHit(int track, double nowMs) { pads_.noteHit(track, nowMs); } // the router's hits counter drives it
 
     // One line per decision (emulator traces), e.g. "SURFACE chord shift+scene -> sceneManager".
     std::function<void(const std::string&)> log;
