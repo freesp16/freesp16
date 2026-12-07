@@ -68,7 +68,8 @@ bool RemoteControls::syncScreenBank()
 
 void RemoteControls::refresh()
 {
-    const clap_id keep = page() != nullptr ? page()->pageId : CLAP_INVALID_ID;
+    const auto* cur = page();
+    const clap_id keep = cur != nullptr ? cur->pageId : CLAP_INVALID_ID;
     pages_.clear();
     pluginPages_ = false;
     bank_ = false;
