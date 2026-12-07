@@ -201,6 +201,7 @@ struct HostCallbacks
             }
             catch (...)
             {
+                DECK_LOG_WARN(kTag, "preset_load.on_error: failed to store plug-in error message");
             }
         }
     }
