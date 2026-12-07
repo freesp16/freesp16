@@ -357,7 +357,8 @@ struct UsbRig
     gui::screens::ProjectSource* src = nullptr;
     UsbRig(const std::string& name, std::vector<fs::path> sticks, bool readOnly = false) : dir(scratch(name))
     {
-        auto created = hal::createPlatform({"freesp16", "freesp16"}, {{"data_root", (dir / "root").string()}});
+        auto created = hal::createPlatform({"freesp16", "freesp16"},
+                                           {{"data_root", (dir / "root").string()}, {"display", "none"}});
         REQUIRE(created.ok());
         platform = std::make_unique<StickPlatform>(std::move(created.value()), std::move(sticks), readOnly);
         app::Document::Config dc;
