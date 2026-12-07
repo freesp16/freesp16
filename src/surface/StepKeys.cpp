@@ -39,7 +39,7 @@ void StepKeys::pad(int track, bool pressed) noexcept
 
 int StepKeys::shownBar() const
 {
-    return std::clamp(shell_.shownBar() + 1, 1, bars());
+    return std::clamp(shell_.barSelection().shown() + 1, 1, bars());
 }
 
 void StepKeys::select(int scene, int pattern)
@@ -133,8 +133,32 @@ bool StepKeys::barKey(int bar)
     else if (mode_ == KeyMode::Length)
         perf_.setPatternLength(perf_.currentScene(), perf_.currentPattern(), bar * kKeys);
     else if (mode_ == KeyMode::Off)
-        shell_.showBar(std::min(bar, bars()) - 1);
+    {
+        auto& selection = shell_.barSelection();
+        if (bar <= bars() || ! selection.followEnabled())
+            selection.select(std::min(bar, bars()) - 1);
+    }
     return true;
+}
+
+int StepKeys::trackPlayStep(int playStep, long long runStep) const noexcept
+{
+    if (playStep < 0)
+        return -1;
+    return perf_.trackStepAt(perf_.currentScene(), perf_.currentPattern(), shell_.selectedTrack(),
+                             runStep >= 0 ? runStep : playStep);
+}
+
+bool StepKeys::followSequence(int playStep, long long runStep)
+{
+    auto& selection = shell_.barSelection();
+    if (! selection.followEnabled())
+        return false;
+    const int before = selection.shown();
+    const int step = trackPlayStep(playStep, runStep);
+    selection.observe(step < 0 ? -1 : step / kKeys, trackBars(shell_.selectedTrack()) - 1,
+                      heldStep_ > 0 || shell_.sequenceStepHeld());
+    return selection.shown() != before;
 }
 
 void StepKeys::lamps(LampFrame& f, int playStep, double beatPhase, bool playing, long long runStep) const noexcept
@@ -144,10 +168,11 @@ void StepKeys::lamps(LampFrame& f, int playStep, double beatPhase, bool playing,
     const int pendScene = pendPattern >= 0 ? perf_.pendingScene() : -1;
     // Step entry shows the selected track: its own step plays (TRACK LENGTH, the pattern's step mod its length).
     if (mode_ == KeyMode::Off && playStep >= 0)
-        playStep = perf_.trackStepAt(curScene, curPattern, shell_.selectedTrack(), runStep >= 0 ? runStep : playStep);
+        playStep = trackPlayStep(playStep, runStep);
     const int bar = shownBar(), playingBar = playing && playStep >= 0 ? playStep / kKeys + 1 : 0;
     // Every mode: the BAR keys show the pattern length and the position lamps the playing bar (UI-155).
-    barLamps(bars(), bar, playingBar, playing, beatPhase, f);
+    barLamps(bars(), bar, playingBar, playing, beatPhase,
+             mode_ == KeyMode::Off && shell_.barSelection().pinned(), f);
     std::array<SlotState, kKeys> slots {};
     std::array<std::uint32_t, kKeys> rgb {};
     switch (mode_)

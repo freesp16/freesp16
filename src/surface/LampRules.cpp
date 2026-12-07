@@ -244,12 +244,14 @@ void trackLengthLamps(int steps, std::uint32_t rgb, LampFrame& f) noexcept
         f[kBarKeys[i]] = lit(i < bars, lampcolour::blue);
 }
 
-void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, LampFrame& f) noexcept
+void barLamps(int lengthBars, int shownBar, int playingBar, bool playing, double beatPhase, bool pinned, LampFrame& f) noexcept
 {
     for (int i = 0; i < 4; ++i)
     {
         const int bar = i + 1;
-        const LampState key = bar == shownBar ? on(lampcolour::white) : dim(lampcolour::white);
+        const LampState key = bar != shownBar ? dim(lampcolour::white)
+                             : pinned       ? LampState {LampMode::BlinkSlow, lampcolour::blue}
+                                            : on(lampcolour::white);
         f[kBarKeys[i]] = bar > lengthBars ? LampState {} : key;
         f[kBarPosition[i]] = lit(playing && bar == playingBar && beatPhase < 0.5, lampcolour::green);
     }

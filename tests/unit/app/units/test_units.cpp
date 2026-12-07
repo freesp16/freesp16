@@ -30,8 +30,8 @@ struct Port final : surface::ShellPort
     void forward(const hal::ControlEvent&, double) override {}
     int selectedTrack() const override { return 0; }
     void selectTrack(int) override {}
-    int shownBar() const override { return 0; }
-    void showBar(int) override {}
+    core::BarSelection selection;
+    core::BarSelection& barSelection() override { return selection; }
     bool showing(surface::Destination) const override { return false; }
     void open(surface::Destination) override {}
     void back() override {}

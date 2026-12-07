@@ -25,8 +25,8 @@ struct FakePort final : surface::ShellPort
     void forward(const hal::ControlEvent&, double) override {}
     int selectedTrack() const override { return 0; }
     void selectTrack(int) override {}
-    int shownBar() const override { return 0; }
-    void showBar(int) override {}
+    core::BarSelection selection;
+    core::BarSelection& barSelection() override { return selection; }
     bool showing(surface::Destination d) const override { return d == surface::Destination::LiveSampling && sampling; }
     void open(surface::Destination d) override
     {

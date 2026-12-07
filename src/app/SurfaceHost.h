@@ -64,7 +64,7 @@ public:
 private:
     class Port;
     void readSettings();
-    void paintLamps(double nowMs, const engine::UiFeed* feed);
+    void updatePanel(double nowMs, const engine::UiFeed* feed);
 
     gui::Shell& shell_;
     EngineHost* engine_;

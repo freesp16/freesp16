@@ -41,9 +41,8 @@ struct FakeShell final : surface::ShellPort
     void forward(const hal::ControlEvent& e, double) override { forwarded.push_back(e); }
     int selectedTrack() const override { return selected; }
     void selectTrack(int t) override { selected = t; }
-    int bar = 0;
-    int shownBar() const override { return bar; }
-    void showBar(int b) override { bar = b; }
+    core::BarSelection selection;
+    core::BarSelection& barSelection() override { return selection; }
     int entry = 0;
     int stepEntry() const override { return entry; }
     void trackHit(int t, double) override { hits.push_back(t); }
@@ -442,9 +441,64 @@ TEST_CASE("step keys: PATTERN mode wins over a screen that takes them; the BAR k
     r.shell.capture = 0;
     r.perf.setPatternLength(0, 0, 32);
     r.tap(sp16::Control::Bar2);
-    CHECK(r.shell.bar == 1);
+    CHECK(r.shell.selection.shown() == 1);
     r.tap(sp16::Control::Step3); // bar 2, step 3
     CHECK(r.perf.stepTrig(0, 0, 0, 18) == 1);
+}
+
+
+TEST_CASE("sequence follow pins a flashing bar and returns to the playhead")
+{
+    Rig r;
+    constexpr int steps = core::BarSelection::kStepsPerBar;
+    r.perf.setPatternLength(0, 0, 3 * steps);
+    surface::SurfaceOptions options;
+    options.sequenceFollow = true;
+    r.router.setOptions(options);
+    surface::LampFeed feed;
+    feed.playing = true;
+
+    const auto advance = [&](int bar) {
+        feed.playStep = (bar - 1) * steps;
+        r.router.followSequence(feed);
+    };
+    const auto lamps = [&] {
+        surface::LampFrame frame;
+        r.router.lamps(frame, feed, r.now);
+        return frame;
+    };
+
+    advance(2);
+    CHECK(r.router.steps().shownBar() == 2);
+    CHECK(lamps()[sp16::Control::Bar2].mode == surface::LampMode::On);
+    r.tap(sp16::Control::Bar2);
+    advance(3);
+    CHECK(r.router.steps().shownBar() == 2);
+    CHECK(lamps()[sp16::Control::Bar2].mode == surface::LampMode::BlinkSlow);
+    CHECK(lamps()[sp16::Control::BarPosition3].mode == surface::LampMode::On);
+    r.tap(sp16::Control::Bar1);
+    CHECK(r.router.steps().shownBar() == 1);
+    CHECK(lamps()[sp16::Control::Bar1].mode == surface::LampMode::BlinkSlow);
+    r.tap(sp16::Control::Bar1);
+    CHECK(r.router.steps().shownBar() == 3);
+    CHECK(lamps()[sp16::Control::Bar3].mode == surface::LampMode::On);
+
+    r.perf.setStepTrigger(0, 0, 0, 2 * steps, true);
+    r.press(sp16::Control::Step1);
+    advance(1);
+    CHECK(r.router.steps().shownBar() == 3);
+    r.release(sp16::Control::Step1);
+    CHECK(r.perf.stepTrig(0, 0, 0, 2 * steps) == 0);
+    advance(1);
+    CHECK(r.router.steps().shownBar() == 1);
+
+    options.sequenceFollow = false;
+    r.router.setOptions(options);
+    r.tap(sp16::Control::Bar2);
+    r.tap(sp16::Control::Bar2);
+    advance(1);
+    CHECK(r.router.steps().shownBar() == 2);
+    CHECK(lamps()[sp16::Control::Bar2].mode == surface::LampMode::On);
 }
 
 TEST_CASE("encoders: the panel's fast turns accelerate, capped by the column; other sources never")

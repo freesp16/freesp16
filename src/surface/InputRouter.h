@@ -48,6 +48,7 @@ struct SurfaceOptions
     LampBrightness brightness = LampBrightness::Normal;
     // MUTE LED BRIGHTNESS: a muted pad's lamp level (surface::mutedPadLevel), 0 = off.
     std::uint8_t mutedPadLevel = 0;
+    bool sequenceFollow = false;
     bool accelerate = true; // knob acceleration on the hardware panel's encoders
     int stripApplyTo = 0;   // STRIP ACTS ON (model::ribbon::ApplyTo: HELD PADS, SELECTED TRACK, ALL TRACKS)
 };
@@ -77,6 +78,7 @@ public:
     void setDirectPads(bool on) noexcept;
     bool directPads() const noexcept { return direct_; }
     void frame(double nowMs);
+    bool followSequence(const LampFeed& feed) { return steps_.followSequence(feed.playStep, feed.runStep); }
     void lamps(LampFrame& f, const LampFeed& feed, double nowMs) const;
 
     // One line per decision (emulator traces), e.g. "SURFACE chord shift+scene -> sceneManager".
