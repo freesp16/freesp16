@@ -180,7 +180,7 @@ constexpr Setting normalised(std::string_view key, std::string_view label, float
 }
 
 constexpr Setting kSettings[] = {
-    choice(core::BarSelection::kFollowSetting, "SEQUENCE FOLLOW", lOffOn, 1, Kind::Bool),
+    choice(core::BarSelection::kFollowSetting, "SEQUENCE FOLLOW", lOffOn, 0, Kind::Bool),
     // ---- the project's MIDI switches and channel maps (v1 ProjectSettings: saved with the project, undoable)
     choice("midi.in.clock", "CLOCK", lEnable, 1),
     choice("midi.in.startStop", "START/STOP/CONTINUE", lEnable, 1),
