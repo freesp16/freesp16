@@ -1,0 +1,2 @@
+InheritParentConfig: true
+Checks: 'bugprone-narrowing-conversions,clang-analyzer-security.FloatLoopCounter'

@@ -1,7 +1,7 @@
-# Release: on a v<version> tag, builds the unit binary in the toolchain container (deck's toolchains/sp16/Dockerfile,
-# cached between runs) against the deck commit cmake/Deck.cmake pins (DECK_GIT_TAG), and publishes the binary, its
-# tarball and their sums as the GitHub release, with the version's CHANGELOG.md section as the notes (or every section
-# after the annotated tag's "Notes-Since: <version>" line; scripts/release-package.sh).
+# Release: on a v<version> tag, first runs the SP-16 pre-release verification gates (source linters + armel QEMU
+# unit/golden/soak/glibc/RT-symbol audit), then builds the unit binary in the toolchain container (deck's
+# toolchains/sp16/Dockerfile, cached between runs) against the deck commit cmake/Deck.cmake pins (DECK_GIT_TAG),
+# and publishes the SP-16 armel binary, its tarball and their sums as the GitHub release.
 name: release
 
 on:
@@ -15,8 +15,37 @@ env:
   TOOLCHAIN_IMAGE: sp16-toolchain:v2-gcc13
 
 jobs:
+  verify:
+    name: Pre-release lint & SP-16 armel verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source linters (layers, specifics, RT)
+        run: ./scripts/ci-audit.sh --lint
+      - name: deck at the pinned commit
+        run: |
+          ref=$(sed -n 's/^set(DECK_GIT_TAG "\([^"]*\)".*/\1/p' cmake/Deck.cmake)
+          [ -n "$ref" ] || { echo "::error::no DECK_GIT_TAG in cmake/Deck.cmake"; exit 1; }
+          git init -q "$RUNNER_TEMP/deck"
+          git -C "$RUNNER_TEMP/deck" fetch -q --depth 1 https://github.com/freesp16/deck.git "$ref"
+          git -C "$RUNNER_TEMP/deck" checkout -q FETCH_HEAD
+          echo "DECK_DIR=$RUNNER_TEMP/deck" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - name: Toolchain image (GCC 13, armel, glibc 2.13)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.DECK_DIR }}/toolchains/sp16
+          tags: ${{ env.TOOLCHAIN_IMAGE }}
+          load: true
+          cache-from: type=gha,scope=sp16-toolchain
+          cache-to: type=gha,mode=max,scope=sp16-toolchain
+      - name: SP-16 ABI, ARMv7 RT audit, tests, goldens & soak under qemu
+        run: scripts/armel-check.sh "$TOOLCHAIN_IMAGE"
+
   release:
-    name: Build and publish
+    name: Build and publish SP-16 armel release
+    needs: [verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:

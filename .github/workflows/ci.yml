@@ -1,7 +1,8 @@
-# v2 CI (plan §15): the layer and lint rules, then the Linux desktop build with GCC and Clang and the headless build,
-# each with the unit tests and the boot smoke check, and the unit's ABI: the armel build in the toolchain container
-# (deck's toolchains/sp16, cached as in release.yml) against the pinned deck, its glibc and float-ABI checks, and every
-# test and golden under qemu (scripts/armel-check.sh).
+# v2 CI (plan §15): the layer and lint rules, the Linux desktop builds (GCC/Clang) and headless builds
+# (ASan/UBSan + RT hook, RelWithDebInfo soak, ThreadSanitizer, clang-tidy static analysis, binary ELF RT symbol
+# & layer-isolation audit, desktop metadata/AppDir smoke), the unit's ABI (armel build in the toolchain container
+# against the pinned deck, glibc <= 2.13 and softfp checks, ARMv7 ELF RT audit, and unit/golden/soak tests under
+# qemu via scripts/armel-check.sh), and the standalone CLAP SDK example.
 name: ci
 
 on:
@@ -20,16 +21,14 @@ concurrency:
 
 jobs:
   lint:
-    name: layers and lint
+    name: layers, lint and metadata
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Layer rules (tools/lint/check-deps.py)
-        run: python3 tools/lint/check-deps.py
-      - name: OS headers, OS macros, literal counts (tools/lint/lint-specifics.py)
-        run: python3 tools/lint/lint-specifics.py
-      - name: Real-time lint (tools/lint/rt-lint.py)
-        run: python3 tools/lint/rt-lint.py
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends desktop-file-utils
+      - name: Layer rules, OS/count specifics, RT lint & desktop metadata
+        run: ./scripts/ci-audit.sh --lint --metadata
 
   build:
     name: ${{ matrix.preset }}
@@ -43,15 +42,69 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxext-dev libxi-dev libegl-dev libgles-dev clang
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libasound2-dev libx11-dev libxext-dev libxi-dev libegl-dev libgles-dev clang desktop-file-utils
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
       - name: Build
-        run: cmake --build --preset ${{ matrix.preset }}
+        run: cmake --build --preset ${{ matrix.preset }} -j"$(nproc)"
       - name: Unit tests
-        run: ctest --preset ${{ matrix.preset }}
+        run: ctest --preset ${{ matrix.preset }} -j"$(nproc)"
+      - name: Binary ELF RT symbol, layer-isolation & AppDir audit (non-ASan build)
+        if: matrix.preset == 'linux-clang'
+        run: ./scripts/ci-audit.sh --rt-audit build/linux-clang --metadata build/linux-clang
       - name: Boot smoke (2 s, tone into a WAV file)
         run: scripts/smoke-boot.sh build/${{ matrix.preset }}/src/app/freesp16 --display=none
+
+  soak:
+    name: soak (RelWithDebInfo + ASan/UBSan + RT hook)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Configure & build soak target
+        run: |
+          cmake --preset headless-relsan
+          cmake --build --preset headless-relsan --target tests_stress_soak -j"$(nproc)"
+      - name: Multi-threaded SP-16 full-load soak (AllTypes + OnDemand)
+        run: ./build/headless-relsan/tests/tests_stress_soak --seconds 5 --mode both
+
+  tsan:
+    name: ThreadSanitizer (concurrency + soak)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build clang
+      - name: Configure & build
+        run: |
+          cmake --preset headless-tsan
+          cmake --build --preset headless-tsan -j"$(nproc)"
+      - name: Concurrency, RT & host test suites under TSan
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: |
+          ctest --preset headless-tsan -j"$(nproc)" --output-on-failure \
+            -L "^(unit:(core|dsp|fx|engine|midi|sync|audio|plugin|domain|app)|stress)$"
+          ./build/headless-tsan/tests/tests_stress_soak --seconds 5 --mode both
+
+  clang-tidy:
+    name: clang-tidy static analysis
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libasound2-dev libx11-dev libxext-dev libxi-dev libegl-dev libgles-dev clang clang-tidy
+      - name: Configure & generate headers
+        run: |
+          cmake --preset linux-clang -DAPP_BUILD_TESTS=OFF
+          cmake --build --preset linux-clang --target freesp16 -j"$(nproc)"
+      - name: Run clang-tidy across all compiled src/ files
+        run: ./scripts/ci-audit.sh --clang-tidy build/linux-clang
 
   armel:
     name: unit ABI (armel, qemu)
@@ -78,7 +131,7 @@ jobs:
           load: true
           cache-from: type=gha,scope=sp16-toolchain
           cache-to: type=gha,mode=max,scope=sp16-toolchain
-      - name: Build, glibc and float-ABI checks, tests and goldens under qemu
+      - name: Build, glibc/float-ABI/RT checks, tests, goldens and soak under qemu
         run: scripts/armel-check.sh "$TOOLCHAIN_IMAGE"
 
   sdk:
@@ -87,7 +140,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
       - name: Build the example synth on its own (sdk/sp16-clap)
         run: |
           cmake -S sdk/sp16-clap -B build/sdk -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-Werror
