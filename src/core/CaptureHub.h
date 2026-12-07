@@ -50,8 +50,9 @@ public:
     {
         if (frames <= kMaxWrite)
             frames = 2 * kMaxWrite;
-        l_.reset(new (std::nothrow) float[static_cast<std::size_t>(frames)]); // rt-ok: message thread
-        r_.reset(new (std::nothrow) float[static_cast<std::size_t>(frames)]); // rt-ok: message thread
+        const auto count = static_cast<std::size_t>(frames);
+        l_.reset(new (std::nothrow) std::atomic<float>[count]); // rt-ok: message thread
+        r_.reset(new (std::nothrow) std::atomic<float>[count]); // rt-ok: message thread
         if (! l_ || ! r_)
         {
             l_.reset();
@@ -59,8 +60,11 @@ public:
             capacity_ = 0;
             return false;
         }
-        std::memset(l_.get(), 0, sizeof(float) * static_cast<std::size_t>(frames));
-        std::memset(r_.get(), 0, sizeof(float) * static_cast<std::size_t>(frames));
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            l_[i].store(0.0f, std::memory_order_relaxed);
+            r_[i].store(0.0f, std::memory_order_relaxed);
+        }
         capacity_ = frames;
         head_.store(0, std::memory_order_relaxed);
         return true;
@@ -114,20 +118,26 @@ public:
     }
 
 private:
-    static void copyIn(float* dst, const float* src, std::size_t pos, std::size_t first, std::size_t n) noexcept
+    static void copyIn(std::atomic<float>* dst, const float* src, std::size_t pos, std::size_t first,
+                       std::size_t n) noexcept
     {
-        std::memcpy(dst + pos, src, sizeof(float) * first);
-        if (first < n)
-            std::memcpy(dst, src + first, sizeof(float) * (n - first));
+        for (std::size_t i = 0; i < first; ++i)
+            dst[pos + i].store(src[i], std::memory_order_relaxed);
+        for (std::size_t i = first; i < n; ++i)
+            dst[i - first].store(src[i], std::memory_order_relaxed);
     }
-    static void copyOut(float* dst, const float* src, std::size_t pos, std::size_t first, std::size_t n) noexcept
+    static void copyOut(float* dst, const std::atomic<float>* src, std::size_t pos, std::size_t first,
+                        std::size_t n) noexcept
     {
-        std::memcpy(dst, src + pos, sizeof(float) * first);
-        if (first < n)
-            std::memcpy(dst + first, src, sizeof(float) * (n - first));
+        for (std::size_t i = 0; i < first; ++i)
+            dst[i] = src[pos + i].load(std::memory_order_relaxed);
+        for (std::size_t i = first; i < n; ++i)
+            dst[i] = src[i - first].load(std::memory_order_relaxed);
     }
 
-    std::unique_ptr<float[]> l_, r_;
+    // Stored as relaxed lock-free atomics (matching deck::base::rt::SeqLock) so seqlock-style speculative reads
+    // across a concurrent wrap remain free of C++20 data races (no libatomic needed on ARMv7).
+    std::unique_ptr<std::atomic<float>[]> l_, r_;
     std::int64_t capacity_ = 0;
     alignas(64) std::atomic<std::int64_t> head_ {0};
 };
