@@ -177,6 +177,10 @@ inline float tapAt(const float* s, std::int64_t i, std::int64_t srcFrames, int p
 void hermite4Checked(const float* const* src, int channels, std::int64_t srcFrames, int pad, Fixed pos, Fixed step,
                      float* const* dst, int frames) noexcept
 {
+    if (channels < 1)
+        return;
+    if (channels > 2)
+        channels = 2;
     splitRuns(
         srcFrames, pad, -1, 2, pos, step, frames,
         [&](int k, Fixed p, int m) {
@@ -195,6 +199,10 @@ void hermite4Checked(const float* const* src, int channels, std::int64_t srcFram
 void linearChecked(const float* const* src, int channels, std::int64_t srcFrames, int pad, Fixed pos, Fixed step,
                    float* const* dst, int frames) noexcept
 {
+    if (channels < 1)
+        return;
+    if (channels > 2)
+        channels = 2;
     splitRuns(
         srcFrames, pad, 0, 1, pos, step, frames,
         [&](int k, Fixed p, int m) {
