@@ -2,7 +2,6 @@
 // (1/1 … 1/32 and the triplets, 1/16 default), the swing −50…+50 % in both directions, and APPLY, which
 // quantizes the pattern's notes' starts (domain::quantizeNotes, one undo step). The knob strip binds:
 // knob 1 = swing (±5 % a detent), knob 2 = grid; the Selector walks the rows, its push = APPLY.
-#pragma once
 
 #include "gui/core/Layout.h"
 #include "gui/core/Popup.h"
@@ -55,8 +54,8 @@ int gLastSwing = 0;
 class QuantizePopup final : public PopupWidget
 {
 public:
-    QuantizePopup(int track, int gridTicks, int swingPercent, ScreenHost& host)
-        : PopupWidget(PopupSpec::Kind::List), track_(track), grid_(gridTicks), swing_(swingPercent), host_(host)
+    QuantizePopup(int track, int gridTicks, int swingPercent, ScreenHost& h)
+        : PopupWidget(PopupSpec::Kind::List), track_(track), grid_(gridTicks), swing_(swingPercent), host_(h)
     {
         for (int i = 0; i < static_cast<int>(kGrids.size()); ++i)
             if (kGrids[static_cast<std::size_t>(i)].ticks == grid_)

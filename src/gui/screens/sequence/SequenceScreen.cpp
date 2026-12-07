@@ -283,10 +283,9 @@ public:
             }
             // LENGTH and NOTE read the selected note; without a selection they stay empty.
             const std::int32_t idx = rollSelected_ = selectedIndex();
-            auto& text = columnText_[static_cast<std::size_t>(std::clamp(column, 0, kTargetColumns - 1))];
             if ((c.spec->label == "LENGTH" || c.spec->label == "NOTE") && idx < 0)
             {
-                c.valueText = "â"; // — : nothing selected, nothing to show
+                c.valueText = "\xE2\x80\x94"; // — : nothing selected, nothing to show
                 return;
             }
         }
@@ -521,7 +520,7 @@ private:
     //   the keys' strip      press + drag up/down zooms the pitches about the finger
     //   the velocity lane    opens the MOTION tab (the velocity graph)
     //   the selector         walks the elements and, among the notes, cycles them (never the touch)
-    bool rollTouch(const hal::ControlEvent& e, UiContext& ctx)
+    bool rollTouch(const hal::ControlEvent& e, UiContext&)
     {
         const float x = touch::x(e), y = touch::y(e);
         const auto keys = roll_.keysRect();

@@ -118,7 +118,10 @@ void SamplingStage::schedule(const BlockContext& ctx, const BlockBuffers::Timing
 {
     if (hub_ == nullptr)
         return;
-    const int frame = boundaryFrame(ctx, timing, switcher.unit(), switcher.currentLength());
+    // The live take starts at the next BAR whatever PATTERN QUANTIZE is set to: the ring view arms the region from the
+    // next bar and the take is the grid's region exactly ("the bar plays out, the recording starts with the new one").
+    // A pattern shorter than a bar starts at its pass end (boundaryFrame caps the bar at the pass).
+    const int frame = boundaryFrame(ctx, timing, seq::SwitchUnit::Bar, switcher.currentLength());
     live_.schedule(ctx, frame, hub_->ring.head(), latencyFor(ringSource_), router, &hub_->status);
     // REC QUANTIZE: the take's boundary in this block (capture() starts it there) and the countdown for the UI.
     gridFrame_ = -1;

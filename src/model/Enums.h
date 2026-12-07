@@ -139,6 +139,8 @@ enum class LockSlot : std::uint8_t
     Cc2P4,
     Cc2P5,
     Cc2P6,
+    MidiBankMsb,
+    MidiProgram,
     Count_
 };
 inline constexpr int kLockSlotCount = static_cast<int>(LockSlot::Count_);

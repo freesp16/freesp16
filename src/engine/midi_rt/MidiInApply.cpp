@@ -266,7 +266,6 @@ void MidiStage::note(const MidiInEvent& e, int frame) noexcept
     // key (the recorder stores it), the semitones its distance from the track's NOTE 1 (the router counts from
     // NOTE 1). The sample triggers below are the stock's note mapping and stay as they are.
     {
-        auto& router = engine_->router();
         const int scene = router.scene();
         for (int t = 0; t < core::kTracks; ++t)
         {

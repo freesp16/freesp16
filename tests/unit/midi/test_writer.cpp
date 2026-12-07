@@ -141,20 +141,25 @@ TEST_CASE("writer: DIN pre-roll puts the last byte on the deadline, the backlog 
         CHECK(din.bytes[i].timeNs >= static_cast<std::int64_t>(i / 3) * 960'000 - 21 * 960'000);
 }
 
-TEST_CASE("writer: a clock tick more than 50 ms late is dropped, a late note is still sent")
+TEST_CASE("writer: a clock tick late by more than half its cadence is dropped, a late note is still sent")
 {
     midi::Writer w;
     w.configure({});
     FakePort port;
-    pushAt(w, 0, {0xF8});
-    pushAt(w, 0, {0x90, 60, 100});
-    pushAt(w, 30 * kMs, {0xF8});
-    port.now = 60 * kMs;
+    // 24 PPQN at 120 BPM: a tick every 20 ms. A stall holds the writer past three of them.
+    for (int i = 0; i < 4; ++i)
+        pushAt(w, i * 20 * kMs, {0xF8});
+    pushAt(w, 2 * kMs, {0x90, 60, 100});
+    port.now = 55 * kMs;
     w.service(port.now, port);
-    CHECK(w.staleClocks() == 1);
-    CHECK(values(port) == std::vector<std::uint8_t> {0x90, 60, 100, 0xF8}); // the tick 30 ms late still goes
-    CHECK(w.late() == 2);
-    CHECK(w.worstLatenessNs() == 60 * kMs);
+    CHECK(w.staleClocks() == 3); // 0 / 20 / 40 ms ticks: over half the cadence late — a gap, not a burst
+    CHECK(values(port) == std::vector<std::uint8_t> {0x90, 60, 100});
+    CHECK(w.late() == 1);
+    // The fourth tick, still waiting at 60 ms and popped 1 ms late (within half the cadence), still goes.
+    port.now = 61 * kMs;
+    w.service(port.now, port);
+    CHECK(w.staleClocks() == 3);
+    CHECK(values(port).size() == 4);
 }
 
 TEST_CASE("writer: merged input keeps its arrival order whatever the status")

@@ -79,6 +79,7 @@ private:
         std::int64_t deadline;
         std::uint32_t seq;
         std::uint8_t cls, order, size; // order: engine::midi_rt::orderOf (FC < F2 < FA / FB < F8 < channel)
+        bool tick;                     // one of our F8 clock ticks (not a merged input's)
         std::array<std::uint8_t, 3> bytes;
     };
     static bool before(const Entry& a, const Entry& b) noexcept
@@ -93,6 +94,22 @@ private:
     void popTop() noexcept;
     bool writeBytes(std::span<const std::uint8_t> b, std::int64_t now, hal::MidiPort& port) noexcept; // false = full
     bool writeSysex(std::int64_t now, hal::MidiPort& port) noexcept;
+    // The engine's own clock ticks are dropped once they cannot sit in their slot any more (see service): past half
+    // the tick interval a late tick would bunch with the next one on the wire. Unknown cadence: the fixed config limit.
+    std::int64_t tickStaleNs() const noexcept
+    {
+        return tickNs_ > 0 ? std::min(config_.staleClockNs, std::max(tickNs_ / 2, std::int64_t {1'000'000}))
+                           : config_.staleClockNs;
+    }
+    // Marks an entry that carries one of our F8 ticks and learns their cadence from consecutive deadlines.
+    void asTick(Entry& e) noexcept
+    {
+        e.tick = true;
+        if (lastTickDeadline_ > 0 && e.deadline > lastTickDeadline_ &&
+            e.deadline - lastTickDeadline_ <= 4 * config_.staleClockNs)
+            tickNs_ = e.deadline - lastTickDeadline_;
+        lastTickDeadline_ = e.deadline;
+    }
 
     Config config_ {};
     DinBudget budget_ {};
@@ -107,5 +124,7 @@ private:
     std::uint8_t running_ = 0;
     std::uint64_t written_ = 0, bytes_ = 0, late_ = 0, stale_ = 0, dropped_ = 0;
     std::int64_t worstLate_ = 0;
+    std::int64_t lastTickDeadline_ = 0; // the last F8 pushed (0 none yet)
+    std::int64_t tickNs_ = 0;           // the learned interval between our F8 deadlines
 };
 } // namespace midi

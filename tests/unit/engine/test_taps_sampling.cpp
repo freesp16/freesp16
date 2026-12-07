@@ -323,7 +323,7 @@ TEST_CASE("taps.live: a 1-beat take starts at the pattern boundary, loops after 
     CHECK(live.state() == LiveState::Done);
     live.takeReady(6, live.seq());
     CHECK(live.state() == LiveState::LoopPending);
-    // The next boundary: the pass end (PATTERN QUANTIZE).
+    // The next boundary: the next bar (this pattern is one bar, so its pass end).
     while (live.state() == LiveState::LoopPending)
     {
         rig.notes->router.process(); // clear the previous block's events
@@ -339,19 +339,52 @@ TEST_CASE("taps.live: a 1-beat take starts at the pattern boundary, loops after 
     namespace ls = engine::voice::lockslot;
     float v = 0.0f;
     REQUIRE(e.locks->get(ls::Start, v));
-    CHECK(v == static_cast<float>(kBeat));
+    CHECK(v == 0.0f); // the file is exactly the window: the loop starts at its 0, no margin
     REQUIRE(e.locks->get(ls::Length, v));
     CHECK(v == static_cast<float>(kBeat));
     REQUIRE(e.locks->get(ls::Loop, v));
     CHECK(v == 1.0f);
     CHECK((rig.playFrames - kBlockFrames + e.frame) % kPassFrames <= 1); // on the pass end (frame rounding)
 
-    // NUDGE restarts the loop with the moved window; unload stops the loop triggers.
+    // NUDGE restarts the loop with the moved window (front-only: the file has no pre-margin); unload stops the loop.
     live.setNudge(-100);
+    CHECK(live.take().nudge == 0); // a pull back is refused
+    live.setNudge(100);
     CHECK(live.state() == LiveState::LoopPending);
-    CHECK(live.take().nudge == -100);
+    CHECK(live.take().nudge == 100);
     live.unload(6);
     CHECK(live.state() == LiveState::Done);
+}
+
+TEST_CASE("taps.live: the arm starts at the next BAR whatever PATTERN QUANTIZE is set to", "[engine][taps]")
+{
+    Rig rig;
+    auto& live = rig.st->live();
+    live.setMode(true);
+    live.setLengthIndex(4); // 4 beats = one bar
+    rig.run(3);             // stopped: the ring advances without the transport
+    const std::int64_t headAtPlay = rig.head();
+    rig.playing = true;
+    rig.run(6); // into the first bar
+    live.arm(0, 1);
+    for (auto unit : {engine::seq::SwitchUnit::Off, engine::seq::SwitchUnit::Step, engine::seq::SwitchUnit::Beat,
+                      engine::seq::SwitchUnit::Pattern})
+    {
+        rig.sw.setUnit(unit);
+        while (live.state() == LiveState::Recording)
+            rig.step(); // finish the running take first
+        live.arm(0, 1);
+        while (live.state() == LiveState::Armed)
+            rig.step();
+        REQUIRE(live.state() == LiveState::Recording);
+        // The take's start, less the LINE IN latency, is a transport frame on a BAR line since PLAY (whole quarters
+        // at 120 BPM land on whole frames: a beat is exactly 22050).
+        const std::int64_t fromPlay = live.take().start - kBlockFrames - headAtPlay; // latencyFor(LINE IN) = a block
+        CHECK(live.take().length == 4 * kBeat);                     // exactly the set length
+        const std::int64_t r = fromPlay % kBeat;                    // on a beat (±1 frame of PPQ rounding)…
+        CHECK((r <= 1 || r >= kBeat - 1));
+        CHECK(((fromPlay + kBeat / 2) / kBeat) % 4 == 0);           // …on a BAR line
+    }
 }
 
 TEST_CASE("taps.live: RETRO takes the window that ends at the boundary; MANUAL runs until disarm", "[engine][taps]")
@@ -377,20 +410,22 @@ TEST_CASE("taps.live: RETRO takes the window that ends at the boundary; MANUAL r
     rig.run(2);
     CHECK(live.state() == LiveState::Done);
 
-    // MANUAL (not RETRO): the take ends at disarm.
+    // MANUAL (not RETRO): the take ends at disarm. The arm waits for the next BAR whatever PATTERN QUANTIZE says.
     live.setRetro(false);
     live.setLengthIndex(kLiveManual);
-    rig.sw.setUnit(engine::seq::SwitchUnit::Off); // OFF: starts now
+    rig.sw.setUnit(engine::seq::SwitchUnit::Off); // ignored by the live arm: the next bar still
     live.arm(0, 2);
-    rig.step();
+    while (live.state() == LiveState::Armed)
+        rig.step();
     REQUIRE(live.state() == LiveState::Recording);
     rig.run(100);
     live.disarm();
     rig.step();
     CHECK(live.state() == LiveState::Done);
-    CHECK(live.take().length == 101 * kBlockFrames); // the start lags one block (the LINE IN latency)
+    // The start lags the boundary by the LINE IN latency (and the bar lands mid-block): both within one block.
+    CHECK(std::llabs(live.take().length - 101 * kBlockFrames) <= kBlockFrames);
     CHECK(static_cast<double>(rig.hub->status.liveBars.load()) ==
-          Catch::Approx(101.0 * kBlockFrames / kBeat / 4.0).margin(1e-4));
+          Catch::Approx(101.0 * kBlockFrames / kBeat / 4.0).margin(kBlockFrames / kBeat / 4.0));
 }
 
 TEST_CASE("taps.sampling: the per-block calls do not allocate", "[engine][taps][rt]")

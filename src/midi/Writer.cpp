@@ -18,6 +18,8 @@ void Writer::clear() noexcept
     sysexOpen_ = false;
     partialLen_ = 0;
     running_ = 0;
+    lastTickDeadline_ = 0;
+    tickNs_ = 0;
 }
 
 bool Writer::insert(const Entry& e) noexcept
@@ -69,8 +71,11 @@ bool Writer::push(const engine::midi_rt::MidiOutEvent& e, const engine::midi_rt:
 {
     if (e.size < 1 || e.size > 3)
         return false;
-    return insert({a.deadlineNs(e) + config_.offsetNs, seq_++, static_cast<std::uint8_t>(e.cls()), e.order(), e.size,
-                   e.bytes});
+    Entry en {a.deadlineNs(e) + config_.offsetNs, seq_++, static_cast<std::uint8_t>(e.cls()), e.order(), e.size,
+              e.size == 1 && e.bytes[0] == 0xF8, e.bytes};
+    if (en.tick)
+        asTick(en);
+    return insert(en);
 }
 
 bool Writer::pushAt(std::int64_t deadlineNs, std::span<const std::uint8_t> bytes) noexcept
@@ -78,9 +83,12 @@ bool Writer::pushAt(std::int64_t deadlineNs, std::span<const std::uint8_t> bytes
     if (bytes.empty() || bytes.size() > 3)
         return false;
     Entry en {deadlineNs, seq_++, static_cast<std::uint8_t>(engine::midi_rt::classOf(bytes[0])),
-              engine::midi_rt::orderOf(bytes[0]), static_cast<std::uint8_t>(bytes.size()), {}};
+              engine::midi_rt::orderOf(bytes[0]), static_cast<std::uint8_t>(bytes.size()),
+              bytes.size() == 1 && bytes[0] == 0xF8, {}};
     for (std::size_t i = 0; i < bytes.size(); ++i)
         en.bytes[i] = bytes[i];
+    if (en.tick)
+        asTick(en);
     return insert(en);
 }
 
@@ -89,7 +97,7 @@ bool Writer::pushMerged(std::int64_t arrivalNs, std::span<const std::uint8_t> by
     if (bytes.empty() || bytes.size() > 3)
         return false;
     Entry en {arrivalNs, seq_++, static_cast<std::uint8_t>(engine::midi_rt::classOf(bytes[0])), kMergedOrder,
-              static_cast<std::uint8_t>(bytes.size()), {}};
+              static_cast<std::uint8_t>(bytes.size()), false, {}};
     for (std::size_t i = 0; i < bytes.size(); ++i)
         en.bytes[i] = bytes[i];
     return insert(en);
@@ -190,8 +198,10 @@ std::int64_t Writer::service(std::int64_t now, hal::MidiPort& port) noexcept
             return now + (budget_.backlogNs(now) - config_.maxBacklogNs);
         const Entry e = top;
         popTop();
-        if (e.bytes[0] == 0xF8 && now - e.deadline > config_.staleClockNs)
+        if (e.bytes[0] == 0xF8 && now - e.deadline > (e.tick ? tickStaleNs() : config_.staleClockNs))
         {
+            // A late tick bunches with the next one on the wire — a follower (an external arpeggiator) skips steps
+            // on a burst; a gap it can freewheel through is better. Our own ticks use half the cadence (above).
             ++stale_;
             continue;
         }

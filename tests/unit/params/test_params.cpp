@@ -52,6 +52,9 @@ TEST_CASE("every lock slot has its parameter, the stock CCs theirs", "[params]")
     CHECK(params::forLock(model::LockSlot::Count_) == nullptr);
     CHECK(params::forLock(model::LockSlot::Slice)->id == ParamId::SliceNumber);
     CHECK(params::forLock(model::LockSlot::Velocity)->id == ParamId::EnvVelocity);
+    CHECK(params::forLock(model::LockSlot::MidiBankMsb)->id == ParamId::MidiBankMsb); // B.4: MSB and PROG lockable
+    CHECK(params::forLock(model::LockSlot::MidiProgram)->id == ParamId::MidiProgram);
+    CHECK_FALSE(params::find("midi.bankLsb")->lockSlot.has_value()); // LSB stays track-wide
     CHECK(params::forMidiCc(7)->id == ParamId::TrackVolume);
     CHECK(params::forMidiCc(10)->id == ParamId::TrackPan);
     CHECK(params::forMidiCc(0) == nullptr);

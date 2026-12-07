@@ -10,6 +10,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <array>
 #include <cmath>
 
 using engine::midi_rt::Enable;
@@ -1024,6 +1025,114 @@ TEST_CASE("A.4 BANK MSB / LSB / PROG: CC0, CC32, PC on confirm, type change, sce
         char name[8];
         midi::as1BankName(7, name, sizeof name);
         CHECK(std::string(name) == "F3");
+    }
+}
+
+TEST_CASE("A.4 BANK / PROG p-locks: a locked trigger switches the program at it, before its note; AS-1 preamble")
+{
+    // The lock values must outlive the block that plays the note (the event carries pointers).
+    struct LockBag
+    {
+        std::array<float, model::kLockSlotCount> values {};
+        std::array<std::uint8_t, model::kLockSlotCount> change {};
+        engine::notes::LockSet set;
+        LockBag(bool msb, int msbValue, bool program, int programValue)
+        {
+            if (msb)
+            {
+                set.mask |= 1ull << static_cast<int>(model::LockSlot::MidiBankMsb);
+                values[static_cast<std::size_t>(model::LockSlot::MidiBankMsb)] = static_cast<float>(msbValue);
+            }
+            if (program)
+            {
+                set.mask |= 1ull << static_cast<int>(model::LockSlot::MidiProgram);
+                values[static_cast<std::size_t>(model::LockSlot::MidiProgram)] = static_cast<float>(programValue);
+            }
+            set.values = values.data();
+            set.change = change.data();
+        }
+    };
+    auto lockedPress = [](Rig& r, int track, const LockBag& bag)
+    {
+        engine::notes::NoteEvent n;
+        n.track = static_cast<std::uint8_t>(track);
+        n.velocity = 100;
+        n.kind = NoteKind::On;
+        n.source = NoteSource::Pad;
+        n.locks = &bag.set;
+        r.e->router().push(n); // the live pad hit carries its step's locks (the sequencer's steps do too)
+    };
+
+    {
+        Rig r; // generic MIDI: the locked trigger sends CC0 (locked) + CC32 (the track's) + PC (locked) at it
+        engine::midi_rt::TxTrack tx;
+        tx.bankMsb = 1;
+        tx.bankLsb = 2;
+        tx.program = 3;
+        midiTrack(r, 0, tx);
+        r.blocks(1); // the track-wide bank / program
+        LockBag bag(true, 5, true, 10);
+        lockedPress(r, 0, bag);
+        r.blocks(1);
+        const auto ccs = r.sent(0xB0);
+        REQUIRE(ccs.size() == 4); // the block-start pair, then the trigger's CC0 + CC32
+        CHECK(ccs[2].bytes[1] == 0);
+        CHECK(ccs[2].bytes[2] == 5);
+        CHECK(ccs[3].bytes[1] == 32); // lint-ok: CC 32 = bank select LSB
+        CHECK(ccs[3].bytes[2] == 2);
+        const auto pc = r.sent(0xC0);
+        REQUIRE(pc.size() == 2);
+        CHECK(pc[1].bytes[1] == 10);
+        const auto notes = r.sent(0x90);
+        REQUIRE(notes.size() == 1);
+        CHECK(notes[0].frame >= pc[1].frame); // the program change is at or before its note
+
+        r.press(0); // an unlocked trigger: nothing sent, the synth holds the last program
+        r.blocks(1);
+        CHECK(r.sent(0xB0).size() == 4);
+        CHECK(r.sent(0xC0).size() == 2);
+    }
+    {
+        Rig r; // AS-1: the NRPN 1030 preamble comes before the trigger's bank / program
+        engine::midi_rt::TxTrack tx;
+        tx.program = 3;
+        midiTrack(r, 0, tx, TrackType::As1);
+        r.blocks(1);
+        LockBag bag(true, 0, true, 41);
+        lockedPress(r, 0, bag);
+        r.blocks(1);
+        const auto ccs = r.sent(0xB0);
+        REQUIRE(ccs.size() == 12); // the block-start six, then the trigger's preamble four + CC0 + CC32
+        const int expect[4][2] = {{99, 8}, {98, 6}, {6, 0}, {38, 1}}; // lint-ok: the message rows
+        for (int i = 0; i < 4; ++i)
+        {
+            CHECK(ccs[static_cast<std::size_t>(6 + i)].bytes[1] == expect[i][0]);
+            CHECK(ccs[static_cast<std::size_t>(6 + i)].bytes[2] == expect[i][1]);
+        }
+        CHECK(ccs[10].bytes[1] == 0);
+        CHECK(ccs[10].bytes[2] == 0); // the locked MSB
+        CHECK(ccs[11].bytes[1] == 32); // lint-ok: CC 32 = bank select LSB
+        CHECK(ccs[11].bytes[2] == 0); // the track's LSB
+        const auto pc = r.sent(0xC0);
+        REQUIRE(pc.size() == 2);
+        CHECK(pc[1].bytes[1] == 41);
+    }
+    {
+        Rig r; // one lock alone: the other value falls back to the track's
+        engine::midi_rt::TxTrack tx;
+        tx.bankMsb = 9;
+        tx.program = 3;
+        midiTrack(r, 0, tx);
+        r.blocks(1);
+        LockBag bag(false, 0, true, 77);
+        lockedPress(r, 0, bag);
+        r.blocks(1);
+        const auto ccs = r.sent(0xB0);
+        REQUIRE(ccs.size() == 4); // the block-start pair + the trigger's CC0 + CC32
+        CHECK(ccs[2].bytes[2] == 9); // MSB falls back to the track's
+        const auto pc = r.sent(0xC0);
+        REQUIRE(pc.size() == 2);
+        CHECK(pc[1].bytes[1] == 77); // the locked program
     }
 }
 

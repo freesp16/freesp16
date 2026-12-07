@@ -142,6 +142,22 @@ void MidiStage::trackOut(const BlockContext& ctx, std::uint32_t ports) noexcept
         const auto& s = tracks_[static_cast<std::size_t>(scene)][static_cast<std::size_t>(t)];
         const int ch = (outChannel_[static_cast<std::size_t>(t)] - 1) & (kChannels - 1);
         const std::int64_t at = blockStart_ + e.frame;
+        // BANK / PROGRAM p-locks: a trigger with either lock switches the program at it (the locked value, the track's
+        // for the rest), before its CCs and notes. Unlocked triggers send nothing: the synth holds the last program.
+        const int bankMsb = lockOr(e, LockSlot::MidiBankMsb, -1);
+        const int program = lockOr(e, LockSlot::MidiProgram, -1);
+        if (bankMsb >= 0 || program >= 0)
+        {
+            const TxProfile& prof = (mono >> t & 1u) ? kAs1Tx : kGenericTx;
+            const auto cc = static_cast<std::uint8_t>(0xB0 | ch);
+            for (int i = 0; i < prof.numPreamble; ++i)
+                send(ports, cc, prof.preamble[static_cast<std::size_t>(i)][0], prof.preamble[static_cast<std::size_t>(i)][1], 3,
+                     at);
+            send(ports, cc, 0, bankMsb >= 0 ? bankMsb : static_cast<int>(s.bankMsb), 3, at);
+            send(ports, cc, 32, s.bankLsb, 3, at); // lint-ok: CC 32 = bank select LSB
+            send(ports, static_cast<std::uint8_t>(0xC0 | ch), program >= 0 ? program : static_cast<int>(s.program), 0, 2,
+                 at);
+        }
         // CC1 / CC2 (A p.51: "sent when pressing pads of a MIDI track or triggered by a sequence"): the ACTIVE values,
         // unless bypassed, just before the trigger's notes. CC1 P1 / P2 are pitch bend and aftertouch.
         if (! s.cc1Bypass && s.pitchBendActive)

@@ -614,16 +614,15 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
                     sh.toast("The recording could not be saved");
             }
         }
-        // LIVE SAMPLING: the window is complete; the take buffer keeps one beat (the margin) on each side (SMP-024).
+        // LIVE SAMPLING: the window is complete. The take file is EXACTLY the window — the sample in the slot is the
+        // grid's region (the set length, starting at the bar), no margins; NUDGE trims the loop from its front.
         const auto liveSeq = st.liveSeq.load(std::memory_order_acquire);
         if (liveSeq != builtLiveSeq && static_cast<cap::LiveState>(st.liveState.load(std::memory_order_acquire)) ==
                                            cap::LiveState::Done)
         {
             const auto start = st.liveStart.load(std::memory_order_relaxed);
             const auto length = st.liveLength.load(std::memory_order_relaxed);
-            const auto margin = static_cast<std::int64_t>(st.liveMargin.load(std::memory_order_relaxed));
-            const auto from = std::max<std::int64_t>(0, start - margin);
-            const auto to = start + length + margin;
+            const auto to = start + length;
             if (start >= 0 && length > 0 && head >= to)
             {
                 builtLiveSeq = liveSeq;
@@ -631,7 +630,7 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
                 const int scene = st.liveScene.load(std::memory_order_relaxed) & (core::kScenes - 1);
                 const int track = st.liveTrack.load(std::memory_order_relaxed) & (core::kTracks - 1);
                 const int channels = st.ringChannels.load(std::memory_order_relaxed) == 1 ? 1 : 2;
-                if (const auto file = writeTake(scene, track, from, to - from, channels); ! file.empty())
+                if (const auto file = writeTake(scene, track, start, length, channels); ! file.empty())
                 {
                     liveTrack = track;
                     liveScene = scene;

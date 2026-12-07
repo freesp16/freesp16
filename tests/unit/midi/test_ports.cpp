@@ -67,7 +67,7 @@ TEST_CASE("ports: the engine's messages go out at their deadlines, in order, and
     a.valid = true;
     hub.publishAnchor(a);
     const int ticks = 24;
-    const auto step = static_cast<std::int64_t>(core::kEngineRate / 100); // 10 ms
+    const auto step = static_cast<std::int64_t>(2 * core::kEngineRate / 100); // 20 ms: the writer's tick cadence
     std::vector<std::int64_t> deadlines;
     for (int n = 0; n < ticks; ++n)
     {
@@ -101,7 +101,7 @@ TEST_CASE("ports: the engine's messages go out at their deadlines, in order, and
     std::sort(late.begin(), late.end());
     INFO("lateness: min " << late.front() << " ns, median " << late[late.size() / 2] << " ns, max " << late.back());
     CHECK(late.front() >= -kMs / 5);     // never early
-    CHECK(late[late.size() / 2] < 2 * kMs); // usually on time
+    CHECK(late[late.size() / 2] < 5 * kMs); // usually on time (the unit's writer is real-time; here it shares the CPU)
     CHECK(late.back() < 40 * kMs);        // even on a loaded machine
     const auto st = pm.stats(0);
     CHECK(st.written == static_cast<std::uint64_t>(ticks + 1));

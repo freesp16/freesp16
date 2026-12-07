@@ -695,7 +695,7 @@ TEST_CASE("track area: SAMPLING turns a finished take into the track's sample; D
     CHECK(a.view<gui::screens::SamplingView>("sampling")->unsaved == 0);
     CHECK_FALSE(a.cmd("sampling.discard", 1, 0));
 
-    // LIVE SAMPLING: a complete window (with its one-beat margins) becomes the live take of track 4.
+    // LIVE SAMPLING: the complete window — exactly, no margins — becomes the live take of track 4.
     CHECK(a.cmd("live.screen", 1));
     REQUIRE(a.cmd("live.arm", 0, 3));
     st.liveStart = 2000;
@@ -709,7 +709,7 @@ TEST_CASE("track area: SAMPLING turns a finished take into the track's sample; D
     a.router.frame(0);
     samples.workers().drain();
     samples.frame();
-    CHECK(a.bus.project().scenes[0].tracks[3].playback.length == 5000);
+    CHECK(a.bus.project().scenes[0].tracks[3].playback.length == 4000);
     v = a.view<gui::screens::SamplingView>("sampling");
     CHECK(v->liveTrack == 3);
     CHECK(v->liveUnsaved);
