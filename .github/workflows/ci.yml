@@ -24,7 +24,7 @@ jobs:
     name: layers, lint and metadata
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends desktop-file-utils
       - name: Layer rules, OS/count specifics, RT lint & desktop metadata
@@ -38,7 +38,7 @@ jobs:
         preset: [linux-gcc, linux-clang, headless]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         run: |
           sudo apt-get update
@@ -60,7 +60,7 @@ jobs:
     name: soak (RelWithDebInfo + ASan/UBSan + RT hook)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
       - name: Configure & build soak target
@@ -74,7 +74,7 @@ jobs:
     name: ThreadSanitizer (concurrency + soak)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build clang
       - name: Configure & build
@@ -93,7 +93,7 @@ jobs:
     name: clang-tidy static analysis
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         run: |
           sudo apt-get update
@@ -113,7 +113,7 @@ jobs:
     env:
       TOOLCHAIN_IMAGE: sp16-toolchain:v2-gcc13
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: deck at the pinned commit
         run: |
           ref=$(sed -n 's/^set(DECK_GIT_TAG "\([^"]*\)".*/\1/p' cmake/Deck.cmake)
@@ -122,9 +122,9 @@ jobs:
           git -C "$RUNNER_TEMP/deck" fetch -q --depth 1 https://github.com/freesp16/deck.git "$ref"
           git -C "$RUNNER_TEMP/deck" checkout -q FETCH_HEAD
           echo "DECK_DIR=$RUNNER_TEMP/deck" >> "$GITHUB_ENV"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Toolchain image (GCC 13, armel, glibc 2.13)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ env.DECK_DIR }}/toolchains/sp16
           tags: ${{ env.TOOLCHAIN_IMAGE }}
@@ -138,7 +138,7 @@ jobs:
     name: CLAP SDK example
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
       - name: Build the example synth on its own (sdk/sp16-clap)

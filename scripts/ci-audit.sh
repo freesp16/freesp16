@@ -101,15 +101,21 @@ readelf_bin = shutil.which("arm-linux-gnueabi-readelf") or shutil.which("readelf
 hdr = subprocess.check_output([readelf_bin, "-h", str(engine_lib)], text=True, errors="replace")
 is_arm = "Machine:                           ARM" in hdr or re.search(r"Machine:\s+ARM\b", hdr) is not None
 
-if is_arm and shutil.which("arm-linux-gnueabi-objdump") and shutil.which("arm-linux-gnueabi-nm"):
+if is_arm and shutil.which("arm-linux-gnueabi-objdump"):
     objdump_bin = "arm-linux-gnueabi-objdump"
-    nm_bin = "arm-linux-gnueabi-nm"
+    nm_bin = shutil.which("arm-linux-gnueabi-gcc-nm") or shutil.which("arm-linux-gnueabi-nm") or "nm"
 else:
     objdump_bin = "objdump"
-    nm_bin = "nm"
+    nm_bin = shutil.which("gcc-nm") or shutil.which("nm") or "nm"
+
+def run_nm(args):
+    res = subprocess.run([nm_bin, *args], capture_output=True, text=True, errors="replace", check=True)
+    if "plugin needed to handle lto object" in res.stderr:
+        sys.exit(f"ERROR: {nm_bin} lacks an LTO plugin for {args[-1]}: {res.stderr.strip()}")
+    return res.stdout
 
 # Refuse ASan-instrumented builds: ASan injects synthetic __asan_* allocator/report relocations.
-nm_engine = subprocess.check_output([nm_bin, "-u", str(engine_lib)], text=True, errors="replace")
+nm_engine = run_nm(["-u", str(engine_lib)])
 if "__asan_init" in nm_engine or "__asan_report_" in nm_engine:
     sys.exit(
         f"ERROR: {build_dir} is built with AddressSanitizer. "
@@ -175,40 +181,87 @@ if not rt_objs:
 
 func_hdr = re.compile(r"^[0-9a-f]+\s+<(.+)>:$")
 reloc_line = re.compile(r"^\s*[0-9a-f]+:\s+R_[A-Z0-9_]+\s+(.+)$")
+# Resolved call/branch targets in linked executables (x86_64 call/jmp/jcc and ARMv7/Thumb-2 b/bl/blx).
+call_target_line = re.compile(
+    r"^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2}\s+|[0-9a-f]{4}\s+|[0-9a-f]{8}\s+)+"
+    r"(?:callq?|jmpq?|j[a-z]{1,3}|(?:blx?|b)(?:eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al)?(?:\.[nw])?)"
+    r"(?:\s+[^<]*)?\s+[0-9a-f]+\s+<(.+)>(?:\s*(?:;|@|#).*)?\s*$"
+)
+
+def is_slim_lto_obj(obj: pathlib.Path) -> bool:
+    sec = subprocess.check_output([readelf_bin, "-SW", str(obj)], text=True, errors="replace")
+    if ".gnu.lto_" not in sec:
+        return False
+    for line in sec.splitlines():
+        m = re.search(r"\]\s+\.text(?:\S*)\s+\S+\s+[0-9a-f]+\s+[0-9a-f]+\s+([0-9a-f]+)\b", line)
+        if m and int(m.group(1), 16) > 0:
+            return False
+    return True
+
+slim_lto = is_slim_lto_obj(rt_objs[0])
 
 audited_funcs = 0
 audited_buckets = {"engine": 0, "dsp": 0, "fx": 0, "plugin": 0}
 violations = []
 
-for obj in rt_objs:
-    out = subprocess.check_output([objdump_bin, "-drC", str(obj)], text=True, errors="replace")
+def record_rt_func(fn: str) -> bool:
+    global audited_funcs
+    in_rt = bool(RT_FUNC_INCLUDE.search(fn)) and not bool(RT_FUNC_EXCLUDE.search(fn))
+    if in_rt:
+        audited_funcs += 1
+        if fn.startswith("engine::"):
+            audited_buckets["engine"] += 1
+        elif fn.startswith("dsp::"):
+            audited_buckets["dsp"] += 1
+        elif fn.startswith("fx::"):
+            audited_buckets["fx"] += 1
+        elif fn.startswith("plugin::"):
+            audited_buckets["plugin"] += 1
+    return in_rt
+
+if slim_lto:
+    # GCC slim LTO objects carry GIMPLE IR only (empty .text); audit the linked unstripped executable instead.
+    app_bin = build_dir / "src/app/freesp16"
+    if not app_bin.is_file():
+        sys.exit(f"ERROR: Slim LTO build requires linked executable for RT audit: {app_bin}")
+    out = subprocess.check_output([objdump_bin, "-dC", str(app_bin)], text=True, errors="replace")
     cur_fn = None
     in_rt = False
+    rel_bin = app_bin.relative_to(build_dir)
     for line in out.splitlines():
         m = func_hdr.match(line)
         if m:
             cur_fn = m.group(1)
-            in_rt = bool(RT_FUNC_INCLUDE.search(cur_fn)) and not bool(RT_FUNC_EXCLUDE.search(cur_fn))
-            if in_rt:
-                audited_funcs += 1
-                if cur_fn.startswith("engine::"):
-                    audited_buckets["engine"] += 1
-                elif cur_fn.startswith("dsp::"):
-                    audited_buckets["dsp"] += 1
-                elif cur_fn.startswith("fx::"):
-                    audited_buckets["fx"] += 1
-                elif cur_fn.startswith("plugin::"):
-                    audited_buckets["plugin"] += 1
+            in_rt = record_rt_func(cur_fn)
             continue
         if not in_rt:
             continue
-        rm = reloc_line.match(line)
-        if rm:
-            target = rm.group(1).strip()
-            fm = FORBIDDEN_RELOC.search(target)
-            if fm:
-                rel_obj = obj.relative_to(build_dir)
-                violations.append(f"RT VIOLATION [{rel_obj}] in {cur_fn}: {target}")
+        cm = call_target_line.match(line)
+        if cm:
+            target = cm.group(1).strip()
+            if target == cur_fn or target.startswith(cur_fn + "+"):
+                continue
+            if FORBIDDEN_RELOC.search(target):
+                violations.append(f"RT VIOLATION [{rel_bin}] in {cur_fn}: {target}")
+else:
+    for obj in rt_objs:
+        out = subprocess.check_output([objdump_bin, "-drC", str(obj)], text=True, errors="replace")
+        cur_fn = None
+        in_rt = False
+        for line in out.splitlines():
+            m = func_hdr.match(line)
+            if m:
+                cur_fn = m.group(1)
+                in_rt = record_rt_func(cur_fn)
+                continue
+            if not in_rt:
+                continue
+            rm = reloc_line.match(line)
+            if rm:
+                target = rm.group(1).strip()
+                if FORBIDDEN_RELOC.search(target):
+                    rel_obj = obj.relative_to(build_dir)
+                    violations.append(f"RT VIOLATION [{rel_obj}] in {cur_fn}: {target}")
 
 for bucket, count in audited_buckets.items():
     if count == 0:
@@ -227,10 +280,15 @@ if len(pure_dsp_objs) != len(pure_dsp_names):
     missing = sorted(pure_dsp_names - found)
     sys.exit(f"ERROR: Missing expected pure DSP objects: {missing}")
 
+undef_sym_line = re.compile(r"^\s*[Uwv]\s+(.+)$")
+
 for obj in pure_dsp_objs:
-    nm_out = subprocess.check_output([nm_bin, "-uC", str(obj)], text=True, errors="replace")
+    nm_out = run_nm(["-uC", str(obj)])
     for line in nm_out.splitlines():
-        sym = re.sub(r"^\s*U\s+", "", line).strip()
+        um = undef_sym_line.match(line)
+        if not um:
+            continue
+        sym = um.group(1).strip()
         if FORBIDDEN_RELOC.search(sym):
             violations.append(f"PURE DSP VIOLATION [{obj.relative_to(build_dir)}]: undefined symbol '{sym}'")
 
@@ -244,9 +302,12 @@ UI_FORBIDDEN = re.compile(
     r")"
 )
 for lib in (dsp_lib, fx_lib, engine_lib, midi_lib, sync_lib):
-    nm_out = subprocess.check_output([nm_bin, "-uC", str(lib)], text=True, errors="replace")
+    nm_out = run_nm(["-uC", str(lib)])
     for line in nm_out.splitlines():
-        sym = re.sub(r"^\s*U\s+", "", line).strip()
+        um = undef_sym_line.match(line)
+        if not um:
+            continue
+        sym = um.group(1).strip()
         if UI_FORBIDDEN.search(sym):
             violations.append(f"UI ISOLATION VIOLATION [{lib.relative_to(build_dir)}]: undefined symbol '{sym}'")
 
@@ -256,8 +317,9 @@ if violations:
     sys.exit(f"RT_AND_LAYER_AUDIT=FAIL ({len(violations)} violation(s))")
 
 arch = "armel" if is_arm else "host"
+mode = "lto-bin" if slim_lto else "objects"
 print(
-    f"RT_AND_LAYER_AUDIT=PASS ({arch}, {audited_funcs} RT functions audited: "
+    f"RT_AND_LAYER_AUDIT=PASS ({arch}/{mode}, {audited_funcs} RT functions audited: "
     f"engine={audited_buckets['engine']}, dsp={audited_buckets['dsp']}, fx={audited_buckets['fx']}, plugin={audited_buckets['plugin']}; "
     f"{len(pure_dsp_objs)} pure DSP TUs; 5 RT libs UI-isolated)"
 )
