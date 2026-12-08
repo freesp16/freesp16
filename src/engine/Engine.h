@@ -152,6 +152,9 @@ struct UiFeed
     std::uint8_t syncSource = 0;            // midi_rt::SyncSource
     float syncBpm = 0.0f;                   // the followed tempo shown (0 = INTERNAL, or none yet)
     bool syncLost = false;                  // the followed source is lost now (the transport keeps its tempo)
+    std::int8_t recNoteTrack = -1;          // the note being recorded on a note track and held (its rectangle grows
+    std::uint8_t recNoteKey = 0;            // in the roll until the key or pad releases); track −1 = none
+    std::int32_t recNoteStart = 0;          // its recorded start tick (120 = one step)
     std::int32_t periodFrames = 0;          // the device's period (the audio input's latency estimate)
     std::int32_t leadFrames = 0;            // frames from render to heard (the output latency; 0 = unknown)
     // The heard step counted from the pass start (negative just after a wrap while the output latency still plays the

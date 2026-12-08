@@ -149,6 +149,17 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
         if (static_cast<int>(i) == m.selected)
             draw::focusRing(dl, p, {x0 - 1, y + 1, x1 - x0 + 2, gh + 2}, 4);
     }
+    if (m.recFrom >= 0) // the note being recorded: its rectangle grows while the key or pad is held
+    {
+        const float y = m.noteY(static_cast<float>(m.recNote));
+        if (y >= g.y && y < g.y + g.h)
+        {
+            const float x0 = std::max(m.xOfTick(m.recFrom), g.x);
+            const float x1 = std::clamp(m.xOfTick(m.recTo), x0 + 3.0f, g.x + g.w);
+            const float gh = std::max(1.0f, m.rowH - 4.0f);
+            dl.fill({x0, y + 2.0f, x1 - x0, gh}, theme::withOpacity(m.colour, 0.45f), std::min(3.0f, gh / 2.0f));
+        }
+    }
 
     // The velocity lane: the onsets as ticks of their velocity (chords step sideways).
     dl.fill(lane, p.surface2);

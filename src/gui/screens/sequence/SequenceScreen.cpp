@@ -517,8 +517,20 @@ private:
         rollSelected_ = selectedIndex(); // the identity (pitch + start) resolved against the current notes
         r.selected = rollSelected_;
         r.playFraction = -1.0f;
+        int playTick = -1;
         if (st.playing && v.playStep > 0)
+        {
             r.playFraction = (static_cast<float>(v.playStep - 1) + v.playFraction) / static_cast<float>(v.length);
+            playTick = static_cast<int>((static_cast<float>(v.playStep - 1) + v.playFraction) * 120.0f);
+        }
+        // The note being recorded and held on this track: its rectangle grows to the playhead until the release.
+        r.recFrom = -1;
+        if (st.recArmed && v.recNoteTrack == st.selectedTrack - 1)
+        {
+            r.recFrom = v.recNoteStart;
+            r.recNote = v.recNote;
+            r.recTo = playTick >= 0 ? std::max(playTick, v.recNoteStart + 8) : v.recNoteStart + 8;
+        }
         (void) nowMs;
         return r;
     }

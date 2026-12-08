@@ -196,12 +196,15 @@ private:
     std::array<HeldPad, core::kPads> heldPads_ {};
     std::array<HeldMidi, kMaxHeldMidi> heldMidi_ {};
     std::array<std::int32_t, kTracks> latch_ {}; // TOGGLE: the latched note per track
-    // A sequencer note's semitones as its On played them (the PITCH lock on a plug-in track, SEQ TRANSPOSE): its Off
-    // gets the same, so a plug-in matching NOTE_OFF by key hears it. Slots by note id; the oldest is overwritten.
+    // A sequencer note's pitch identity as its On played it (the roll's key, the PITCH lock on a plug-in track, SEQ
+    // TRANSPOSE): its Off gets the same, so a plug-in matching NOTE_OFF by key hears it. Slots by note id; the oldest
+    // is overwritten.
     struct StepNote
     {
         std::int32_t noteId = kNoNote;
         std::int8_t semitones = 0;
+        std::uint8_t key = 60;
+        bool keyed = false;
     };
     static constexpr int kStepNotes = 64;
     std::array<StepNote, kStepNotes> stepNotes_ {};

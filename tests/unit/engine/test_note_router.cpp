@@ -484,3 +484,37 @@ TEST_CASE("mixer: MUTE MODE is per track — STOP SOUND and STOP STEPS tracks si
     CHECK(m.stepsMuted(1));
     CHECK_FALSE(m.stepsMuted(2));
 }
+
+TEST_CASE("notes.router: a roll note's Off plays the key its On played (a plug-in pairs them by key)", "[notes]")
+{
+    TestBuffer buf(dc(100000));
+    auto r = makeRig();
+    r->src(0).setSample(buf.get());
+    r->param(0, TrackField::Type, static_cast<float>(model::TrackType::Plugin));
+
+    // The roll's note: keyed, its own key, its id from the router (the sequencer's path).
+    engine::notes::NoteEvent on;
+    on.track = 0;
+    on.velocity = 100;
+    on.kind = NoteKind::On;
+    on.source = NoteSource::Sequencer;
+    on.keyed = true;
+    on.key = 64;
+    on.noteTicks = 4;
+    on.noteId = r->router.newNoteId();
+    REQUIRE(r->router.push(on));
+    engine::notes::NoteEvent off;
+    off.track = 0;
+    off.kind = NoteKind::Off;
+    off.source = NoteSource::Sequencer;
+    off.noteId = on.noteId; // the sequencer's off knows the id only (key 60 default)
+    REQUIRE(r->router.push(off));
+    r->block();
+
+    const auto events = r->router.blockEvents();
+    REQUIRE(events.size() == 2);
+    CHECK(events[0].kind == NoteKind::On);
+    CHECK(events[1].kind == NoteKind::Off);
+    CHECK(events[1].keyed);     // the off is pitched like its on
+    CHECK(events[1].key == 64); // so a NOTE_OFF matched by key hears it
+}

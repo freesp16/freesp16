@@ -21,6 +21,9 @@ struct SequenceView
     std::array<StepCellView, core::kStepsPerPattern> cells {}; // the selected track's steps (0-based)
     int playStep = 0;                                          // the track's step 1–64 while this pattern plays, 0 = none
     float playFraction = 0;                                    // position inside the playing step 0–1
+    int recNoteTrack = -1;                                     // the note being recorded and held (its bar grows in
+    int recNote = 0;                                           // the roll): the track (−1 none), its key and the
+    int recNoteStart = 0;                                      // recorded start tick (120 = one step)
     bool noteTrack = false;                                    // MIDI / AS-1: the body is the piano roll
     std::span<const gui::RollNote> notes {};                    // the track's notes when noteTrack
 };

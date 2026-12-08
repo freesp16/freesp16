@@ -254,9 +254,7 @@ void WaveformEditor::drawEditor(DrawList& dl, const UiContext& ctx, RectF r, con
     if (m.gridCount > 1 && m.slices == 0 && ! points)
         for (int g = 1; g < m.gridCount; ++g)
         {
-            const std::int64_t span = m.gridSpan > 0 ? m.gridSpan : m.frames - m.gridFrom;
-            const auto f =
-                m.gridFrom + static_cast<std::int64_t>(static_cast<double>(span) * g / m.gridCount);
+            const auto f = static_cast<std::int64_t>(static_cast<double>(m.frames) * g / m.gridCount);
             const float gx = xOf(m, plot, f);
             if (gx < plot.x || gx > plot.right())
                 continue;

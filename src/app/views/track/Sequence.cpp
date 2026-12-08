@@ -127,6 +127,9 @@ struct SequencePart
         }
         // The pattern's step, then the track's: the pattern is the master clock (TRACK LENGTH).
         view.playStep = sh.trackPlayStep(view.patternLength, view.trackLength > 0 ? view.length : 0, &view.playFraction);
+        view.recNoteTrack = sh.recNoteTrack();
+        view.recNote = sh.recNote();
+        view.recNoteStart = sh.recNoteStart();
         // The notes ("as played") of a note track: the roll shows them all, the grid keeps the step keys' entry.
         const auto type = scene.tracks[static_cast<std::size_t>(t)].type;
         view.noteTrack = engine::notes::isNoteTrack(type);

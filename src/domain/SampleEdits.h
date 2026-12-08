@@ -27,8 +27,6 @@ struct SampleLoad
     bool resetSlices = false;              // LOAD TO SLICES
     bool keepRegion = false;               // an edit of the same sample (NORMALIZE, FADE): START / LOOP START /
                                            // LENGTH stay (clamped to the new length)
-    std::optional<std::int64_t> regionStart, regionLength; // the region to play in the new file (a live take's
-                                                           // window: the capture's margins sit outside it)
 };
 
 // False: nothing to do (an empty id, or the track already plays exactly this).

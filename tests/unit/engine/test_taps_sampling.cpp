@@ -339,16 +339,16 @@ TEST_CASE("taps.live: a 1-beat take starts at the pattern boundary, loops after 
     namespace ls = engine::voice::lockslot;
     float v = 0.0f;
     REQUIRE(e.locks->get(ls::Start, v));
-    CHECK(v == static_cast<float>(kBeat)); // the loop is the window: the capture's beat of margin into the file
+    CHECK(v == 0.0f); // the file is exactly the window: the loop starts at its 0, no margin
     REQUIRE(e.locks->get(ls::Length, v));
     CHECK(v == static_cast<float>(kBeat));
     REQUIRE(e.locks->get(ls::Loop, v));
     CHECK(v == 1.0f);
     CHECK((rig.playFrames - kBlockFrames + e.frame) % kPassFrames <= 1); // on the pass end (frame rounding)
 
-    // NUDGE restarts the loop with the moved window (± the capture's margins); unload stops the loop.
+    // NUDGE restarts the loop with the moved window (front-only: the file has no pre-margin); unload stops the loop.
     live.setNudge(-100);
-    CHECK(live.take().nudge == -100); // earlier: into the capture's pre-margin
+    CHECK(live.take().nudge == 0); // a pull back is refused
     live.setNudge(100);
     CHECK(live.state() == LiveState::LoopPending);
     CHECK(live.take().nudge == 100);

@@ -632,6 +632,14 @@ void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, b
     h.pattern = pd;
 }
 
+Sequencer::RecNote Sequencer::recNote() const noexcept
+{
+    for (const auto& h : held_)
+        if (h.used)
+            return {static_cast<std::int8_t>(h.track), h.note, h.startTick};
+    return {};
+}
+
 void Sequencer::closeHeld(int index, double endPpq) noexcept
 {
     auto& h = held_[static_cast<std::size_t>(index)];

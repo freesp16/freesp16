@@ -39,6 +39,9 @@ struct PianoRollModel
     std::uint32_t colour = 0;              // the track colour
     bool muted = false;                    // notes at 40 %
     float playFraction = -1;               // 0–1 across the view while playing; negative = none
+    int recFrom = -1;                      // the note being recorded and held: its start tick (−1 none), its pitch
+    int recTo = 0;                         // and the tick its rectangle has grown to (the playhead while playing)
+    int recNote = 60;                      //
     // The pitch view (the body owns it across frames): the pitch at the grid's top edge and a row's height.
     float topNote = 76.0f;  // the pitch of the grid's top edge (B4-ish at the default zoom)
     float rowH = 11.0f;     // a row's height in lpx (the default view: 22 rows)

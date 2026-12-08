@@ -470,6 +470,10 @@ void Engine::publishFeed() noexcept
     feedAcc_.syncBpm = midi_.syncTempo();
     feedAcc_.syncLost = midi_.syncLost();
     feedAcc_.periodFrames = midi_.clock().periodFrames();
+    const auto rn = sequencer_.recNote(); // the note being recorded and held: the roll's growing rectangle
+    feedAcc_.recNoteTrack = rn.track;
+    feedAcc_.recNoteKey = rn.note;
+    feedAcc_.recNoteStart = rn.start;
     {
         const auto& a = midi_.clock().anchor();
         const double lead = midi_.clock().synthetic() || a.nsPerFrame <= 0.0

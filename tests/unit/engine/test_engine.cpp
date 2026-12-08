@@ -3,6 +3,7 @@
 // transport advancing through the block, the real-time contract, and dsp_threads = 1 ≡ dsp_threads = 0 on the
 // whole engine.
 #include "deck/base/rt/RealtimeContract.h"
+#include "dsp/SampleBuffer.h"
 #include "engine/Engine.h"
 
 #include "VoiceHarness.h"
@@ -203,7 +204,8 @@ TEST_CASE("probe: PLAY fires a SAMPLE track's step exactly once through the whol
     // A buffer the voice can start (voicetest::TestBuffer owns aligned storage).
     std::vector<float> left(engine::kBlockFrames * 4, 0.25f);
     const voicetest::TestBuffer buffer {left};
-    e->setSample(0, 0, buffer.get()); // the engine adopts the retained reference
+    dsp::retain(buffer.get()); // the engine adopts the retained reference (the app's install path retains too)
+    e->setSample(0, 0, buffer.get());
     e->transport().command(engine::TransportCmd {engine::TransportCmd::Play, 0.0});
     struct Counter final : engine::notes::TrackSinks
     {
@@ -240,4 +242,5 @@ TEST_CASE("probe: PLAY fires a SAMPLE track's step exactly once through the whol
     }
     CHECK(ons == 1); // one start at PLAY: no short re-fire before the full play
     e->setSample(0, 0, nullptr);
+    engine::seq::destroyPattern(pd); // the probe owns the built image (the bridge's retire queue does in the app)
 }

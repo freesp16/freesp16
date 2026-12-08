@@ -125,10 +125,15 @@ void modeLamps(const ModeLamps& m, LampFrame& f) noexcept
         f[kModeKeys[i]] = lit(static_cast<int>(m.padMode) == i + 1, lampcolour::white);
     if (m.muteHeldSinceMs >= 0) // MUTE held: solo, the key blinks fast
         f[sp16::Control::PadModeMute] = {LampMode::BlinkFast, lampcolour::white, m.muteHeldSinceMs};
+    // REC / STOP / PLAY always glow dim; bright when active (the stock's transport lamps): REC armed (blinking
+    // while the pre-count waits), PLAY running (blinking while paused), STOP while stopped.
     const LampState recBlink {LampMode::BlinkSlow, lampcolour::red, 0}, playBlink {LampMode::BlinkSlow, lampcolour::green, 0};
-    f[sp16::Control::Rec] = m.recWaiting ? recBlink : lit(m.recArmed, lampcolour::red);
-    f[sp16::Control::Play] = m.paused ? playBlink : lit(m.playing, lampcolour::green);
-    f[sp16::Control::Stop] = {};
+    f[sp16::Control::Rec] =
+        m.recWaiting ? recBlink : m.recArmed ? on(lampcolour::red) : dim(lampcolour::red);
+    f[sp16::Control::Play] =
+        m.paused ? playBlink : m.playing ? on(lampcolour::green) : dim(lampcolour::green);
+    f[sp16::Control::Stop] = (! m.playing && ! m.paused && ! m.recWaiting) ? on(lampcolour::amber)
+                                                                           : dim(lampcolour::amber);
     f[sp16::Control::Scene] = lit(m.sceneMode, lampcolour::white);
     f[sp16::Control::Pattern] = lit(m.patternMode, lampcolour::white);
     f[sp16::Control::StripHold] = lit(m.hold, lampcolour::white);

@@ -70,6 +70,16 @@ public:
 
     // ---- message thread (set-up) ----
     void prepare(double sampleRate) noexcept;
+
+    // The note being recorded and held (the roll draws its rectangle growing until the release): the first held
+    // note's track, key and recorded start; track −1 = none.
+    struct RecNote
+    {
+        std::int8_t track = -1;
+        std::uint8_t note = 0;
+        std::int32_t start = 0;
+    };
+    RecNote recNote() const noexcept;
     void setEventSink(EventSink* sink) noexcept { events_ = sink; } // EngineEvents out (null = none)
 
     // ---- audio thread ----

@@ -27,6 +27,7 @@ TEST_CASE("snapshot.mixer: MIXER is v1's frame pixel for pixel", "[snapshot]")
 namespace
 {
 // A touch down at canvas (x, y0) on the open screen, dragged to y1 and released there; then the volume of track t.
+// The first touch of an unselected channel only selects it (FADER JUMP off): a tap selects, then the drag adjusts.
 float dragVolume(snapshot::ShellFixture& fx, int t, float x, float y0, float y1)
 {
     hal::ControlEvent e;
@@ -36,6 +37,15 @@ float dragVolume(snapshot::ShellFixture& fx, int t, float x, float y0, float y1)
         e.x = static_cast<std::int16_t>(std::lround(cx / gui::touch::kToCanvas));
         e.y = static_cast<std::int16_t>(std::lround(cy / gui::touch::kToCanvas));
     };
+    if (fx.shell->state().selectedTrack != t)
+    {
+        at(x, y0);
+        e.value = gui::touch::kDown;
+        fx.shell->dispatch(e, fx.now);
+        e.value = gui::touch::kUp;
+        fx.shell->dispatch(e, fx.now);
+        fx.settle(); // the selection lands on the frame boundary (the next touch adjusts)
+    }
     at(x, y0);
     e.value = gui::touch::kDown;
     fx.shell->dispatch(e, fx.now);

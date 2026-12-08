@@ -304,10 +304,8 @@ public:
             const double bf = barFrames();
             if (bf > 0)
             {
-                const double from = static_cast<double>(gridFrom());
-                const auto snap = [bf, from](std::int64_t v) {
-                    return static_cast<std::int64_t>(
-                        from + std::llround((static_cast<double>(v) - from) / bf) * bf);
+                const auto snap = [bf](std::int64_t v) {
+                    return static_cast<std::int64_t>(std::llround(static_cast<double>(v) / bf) * bf);
                 };
                 if (column0 == kColSelStart)
                     start = std::clamp<std::int64_t>(snap(start), 0, end - 1);
@@ -368,9 +366,8 @@ private:
         m.overview = s.empty() ? nullptr : s.overview;
         m.frames = s.frames;
         const double bf = barFrames();
-        const auto margin = gridFrom();
-        m.gridFrom = margin; // the take file keeps the capture's margins: the bars span the window inside it
-        m.gridCount = s.empty() || bf <= 0 ? 0 : std::clamp(static_cast<int>(std::llround((s.frames - 2.0 * static_cast<double>(margin)) / bf)), 0, 64);
+        m.gridCount = s.empty() || bf <= 0 ? 0
+                                           : std::clamp(static_cast<int>(std::llround(s.frames / bf)), 0, 64);
         std::int64_t start = 0, end = 0;
         if (! s.empty())
             selection(start, end);
@@ -438,13 +435,6 @@ private:
             host_->command({"sampling.stop", track(), scene(), 0});
         else
             host_->command({"sampling.record", track(), scene(), 0});
-    }
-
-    // The capture's beat of margin before the window: the bar grid sits this far into the take file (0 = none).
-    std::int64_t gridFrom() const
-    {
-        const auto* hb = hub();
-        return hb == nullptr ? 0 : static_cast<std::int64_t>(hb->status.liveMargin.load(std::memory_order_relaxed));
     }
 
     // The take's bar length in frames (the grid the editor draws and the cursors snap to); 0 = no grid (the take

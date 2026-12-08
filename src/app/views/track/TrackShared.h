@@ -45,6 +45,10 @@ struct Shared
     int playStep(int length, float* fraction = nullptr) const noexcept;
     // TRACK LENGTH: the step 1–ownSteps a free-running track plays (the run step mod its length), 0 = not playing.
     int trackPlayStep(int patternLength, int ownSteps, float* fraction = nullptr) const noexcept;
+    // The note being recorded and held on a note track (−1 none): the roll draws its rectangle growing.
+    int recNoteTrack() const noexcept;
+    int recNote() const noexcept;
+    int recNoteStart() const noexcept;
     // The buffer track `track` (0-based) of the current scene plays now (null: no library, nothing loaded yet).
     const dsp::SampleBuffer* buffer(int track) const noexcept;
     // A toast on the shell (none in tests without one).

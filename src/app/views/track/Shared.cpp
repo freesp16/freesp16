@@ -79,6 +79,13 @@ int Shared::trackPlayStep(int patternLength, int ownSteps, float* fraction) cons
     return static_cast<int>((run % own + own) % own) + 1;
 }
 
+int Shared::recNoteTrack() const noexcept
+{
+    return ctx.engine != nullptr ? ctx.engine->feed().recNoteTrack : -1;
+}
+int Shared::recNote() const noexcept { return ctx.engine != nullptr ? ctx.engine->feed().recNoteKey : 0; }
+int Shared::recNoteStart() const noexcept { return ctx.engine != nullptr ? ctx.engine->feed().recNoteStart : 0; }
+
 void Shared::toast(std::string_view text) const
 {
     if (ctx.host != nullptr)

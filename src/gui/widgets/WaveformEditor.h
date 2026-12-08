@@ -47,7 +47,6 @@ struct WaveformModel
     std::int64_t frames = 0, start = 0, loopStart = 0, end = 0, play = -1; // play < 0 = idle
     bool loop = false, reverse = false, gridSnap = false;
     int gridCount = 16;
-    std::int64_t gridFrom = 0, gridSpan = 0; // the bar grid starts here, spanning this many frames (0 = the whole file)
     double zoomCentre = 0.5, zoomX = 1, zoomY = 1; // window = centre ± 0.5 / zoomX of the sample
     int activeCursor = 0;                          // 0 S, 1 L, 2 E, −1 none
     std::array<std::int64_t, 3> lockGhosts{};      // S, L, E positions locked on the held step

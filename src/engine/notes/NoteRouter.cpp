@@ -345,9 +345,10 @@ void NoteRouter::process() noexcept
                 e.semitones = clampSemis(e.semitones + static_cast<int>(std::lround(lockedPitch)));
             if (step && ts.transpose != 0)
                 e.semitones = clampSemis(e.semitones + ts.transpose);
-            if (step && e.noteId != kNoNote && e.semitones != 0) // remembered for its Off
+            if (step && e.noteId != kNoNote) // remembered for its Off: the pitch identity its On played
             {
-                stepNotes_[static_cast<std::size_t>(nextStepNote_)] = StepNote {e.noteId, e.semitones};
+                stepNotes_[static_cast<std::size_t>(nextStepNote_)] =
+                    StepNote {e.noteId, e.semitones, e.key, e.keyed};
                 nextStepNote_ = (nextStepNote_ + 1) % kStepNotes;
             }
             if (isLive(e.source))
@@ -359,11 +360,13 @@ void NoteRouter::process() noexcept
                 e.gate = e.gate || gate;
             }
         }
-        else if (e.kind == NoteKind::Off && step && e.noteId != kNoNote) // the step's On semitones, for its key
+        else if (e.kind == NoteKind::Off && step && e.noteId != kNoNote) // the step's On pitch, for its key
             for (auto& n : stepNotes_)
                 if (n.noteId == e.noteId)
                 {
                     e.semitones = n.semitones;
+                    e.key = n.key;
+                    e.keyed = n.keyed;
                     n = StepNote {};
                     break;
                 }
