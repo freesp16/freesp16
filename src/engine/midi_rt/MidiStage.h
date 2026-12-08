@@ -146,6 +146,19 @@ private:
     void trackOut(const BlockContext& ctx, std::uint32_t ports) noexcept;
     void sendBankProgram(int scene, std::uint16_t mask, std::uint32_t ports) noexcept;
     void sendCc(std::uint32_t ports, int ch, int cc, int value, std::int64_t at) noexcept;
+    // The live pad gate: the chord a pad started sounds until its release (MidiOutGen.cpp).
+    struct LivePad
+    {
+        std::int8_t track = -1; // −1 = free
+        std::int8_t ch = 0;
+        std::int8_t keys[core::kMidiNotesPerStep] = {-1, -1, -1, -1};
+        std::int32_t noteId = 0;
+        std::uint32_t ports = 0;
+    };
+    void beginLive(int track, std::int32_t noteId, int ch, std::uint32_t ports,
+                   const std::array<int, core::kMidiNotesPerStep>& keys) noexcept;
+    void endLive(int track, std::int32_t noteId) noexcept;
+    std::array<LivePad, 16> live_ {};
     void send(std::uint32_t ports, std::uint8_t b0, std::uint8_t b1, std::uint8_t b2, int size, std::int64_t at) noexcept;
 
     Engine* engine_ = nullptr;

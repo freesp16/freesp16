@@ -846,7 +846,7 @@ TEST_CASE("A.4 LENGTH: 0.25-64 STEP, default 1, the gate -> its paired Note Off"
         tx.length = steps;
         midiTrack(r, 0, tx);
         r.e->transport().setTempo(120.0);
-        r.press(0, 3);
+        r.press(0, 3, 100, NoteSource::Sequencer); // a sequenced step: LENGTH is its gate
         r.blocks(static_cast<int>(static_cast<double>(steps) * 0.125 * kRate / kBlock) + 3);
         const auto on = r.sent(0x90), offs = r.sent(0x80);
         REQUIRE(on.size() == 1);
@@ -854,6 +854,28 @@ TEST_CASE("A.4 LENGTH: 0.25-64 STEP, default 1, the gate -> its paired Note Off"
         CHECK(offs[0].bytes[1] == on[0].bytes[1]);
         CHECK(offs[0].frame - on[0].frame == std::llround(static_cast<double>(steps) * 0.125 * kRate));
     }
+}
+
+TEST_CASE("A.4 LIVE PAD GATE: a pad's notes sound until its release (LENGTH is the sequenced step's default)")
+{
+    Rig r;
+    engine::midi_rt::TxTrack tx;
+    tx.length = 1.0f;
+    tx.notes[0] = 60;
+    midiTrack(r, 0, tx);
+    r.e->transport().setTempo(120.0);
+    r.press(0, 3); // a live pad: On
+    r.blocks(3);
+    const auto on = r.sent(0x90);
+    REQUIRE(on.size() == 1);
+    CHECK(r.sent(0x80).empty()); // held: no scheduled off ends it
+    r.blocks(6);
+    CHECK(r.sent(0x80).empty()); // still held well past the LENGTH step
+    r.press(0, 3, 0);            // the release
+    r.blocks(1);
+    const auto offs = r.sent(0x80);
+    REQUIRE(offs.size() == 1);
+    CHECK(offs[0].bytes[1] == on[0].bytes[1]);
 }
 
 TEST_CASE("A.4 NOTE2-4: -127..OFF..+127 relative, default OFF, not on AS-1")

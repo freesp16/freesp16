@@ -74,6 +74,7 @@ struct Take
     model::Playback playback; // the track before the take (DISCARD)
     model::SliceSettings slices;
     bool live = false;
+    std::int64_t regionFrom = 0, regionLen = 0; // the window inside the margined capture (live takes)
     std::string sample; // the take's sample id once it is on its track ("" = not yet)
 };
 
@@ -358,7 +359,8 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
     }
 
     // Ring [from, from + frames) → Recordings/. Empty path = failed.
-    fs::path writeTake(int scene, int track, std::int64_t from, std::int64_t frames, int channels)
+    fs::path writeTake(int scene, int track, std::int64_t from, std::int64_t frames, int channels,
+                       std::int64_t regionFrom = 0, std::int64_t regionLen = 0)
     {
         const auto dir = recordings();
         if (dir.empty() || frames <= 0)
@@ -373,7 +375,8 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
     }
 
     // A written take onto its track (decode on the workers, then the model edit). live: tell the LiveSampler.
-    void loadTake(int scene, int track, const fs::path& file, bool live, std::uint32_t seq)
+    void loadTake(int scene, int track, const fs::path& file, bool live, std::uint32_t seq,
+                  std::int64_t regionFrom = 0, std::int64_t regionLen = 0)
     {
         if (sh.ctx.samples == nullptr)
             return;
@@ -396,6 +399,8 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
         std::erase_if(takes, [&](const Take& o) { return o.scene == scene && o.track == track; });
         if (live)
         {
+            t.regionFrom = regionFrom;
+            t.regionLen = regionLen;
             livePlayback = t.playback;
             liveSlices = t.slices;
         }
@@ -437,6 +442,11 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
                 load.frames = r.value() ? r.value()->frames : 0;
                 load.resetSlices = resetSlices;
                 load.keepRegion = keepRegion;
+                if (live && take != nullptr && take->regionLen > 0) // the window inside the margined capture
+                {
+                    load.regionStart = take->regionFrom;
+                    load.regionLength = take->regionLen;
+                }
                 domain::assignSample(part->sh.bus(), s.value(), tr2.value(), load);
                 if (take != nullptr)
                     take->sample = load.ref.id;
@@ -614,29 +624,34 @@ struct SamplingPart : std::enable_shared_from_this<SamplingPart>
                     sh.toast("The recording could not be saved");
             }
         }
-        // LIVE SAMPLING: the window is complete. The take file is EXACTLY the window — the sample in the slot is the
-        // grid's region (the set length, starting at the bar), no margins; NUDGE trims the loop from its front.
+        // LIVE SAMPLING: the capture is complete. The take FILE is the window plus its beat of margin on each side
+        // (the loop locks aim at the window inside it; NUDGE moves the loop ± the margin).
         const auto liveSeq = st.liveSeq.load(std::memory_order_acquire);
         if (liveSeq != builtLiveSeq && static_cast<cap::LiveState>(st.liveState.load(std::memory_order_acquire)) ==
                                            cap::LiveState::Done)
         {
             const auto start = st.liveStart.load(std::memory_order_relaxed);
             const auto length = st.liveLength.load(std::memory_order_relaxed);
-            const auto to = start + length;
-            if (start >= 0 && length > 0 && head >= to)
+            const auto margin = static_cast<std::int64_t>(st.liveMargin.load(std::memory_order_relaxed));
+            // The file is the capture: the window plus its beat of margin on each side (the loop locks aim inside it);
+            // a disarmed MANUAL take ends at the head: the trailing margin is whatever reached the ring.
+            const auto from = std::max<std::int64_t>(0, start - margin);
+            const auto to = std::min(head, start + length + margin);
+            if (start >= 0 && length > 0 && head >= start + length)
             {
                 builtLiveSeq = liveSeq;
                 armRequested = false;
                 const int scene = st.liveScene.load(std::memory_order_relaxed) & (core::kScenes - 1);
                 const int track = st.liveTrack.load(std::memory_order_relaxed) & (core::kTracks - 1);
                 const int channels = st.ringChannels.load(std::memory_order_relaxed) == 1 ? 1 : 2;
-                if (const auto file = writeTake(scene, track, start, length, channels); ! file.empty())
+                if (const auto file =
+                         writeTake(scene, track, from, to - from, channels, start - from, length); ! file.empty())
                 {
                     liveTrack = track;
                     liveScene = scene;
                     liveUnsaved = true;
                     liveSample.clear();
-                    loadTake(scene, track, file, true, liveSeq);
+                    loadTake(scene, track, file, true, liveSeq, start - from, length);
                 }
                 else
                     sh.toast("The recording could not be saved");

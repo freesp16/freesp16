@@ -27,7 +27,13 @@ bool assignSample(edit::CommandBus& bus, int scene, int track, const SampleLoad&
     model::Playback next = now.playback;
     next.sample = load.ref.id;
     const std::int64_t frames = std::max<std::int64_t>(0, load.frames);
-    if (load.keepRegion)
+    if (load.regionStart && load.regionLength) // an explicit region (a live take's window in its margined file)
+    {
+        next.start = std::clamp<std::int64_t>(*load.regionStart, 0, frames);
+        next.length = std::clamp<std::int64_t>(*load.regionLength, 0, frames - next.start);
+        next.loopStart = next.start;
+    }
+    else if (load.keepRegion)
     {
         next.start = std::clamp<std::int64_t>(next.start, 0, frames);
         next.length = std::clamp<std::int64_t>(next.length > 0 ? next.length : frames, 0, frames - next.start);

@@ -60,7 +60,8 @@ void OutScheduler::removePendingOff(int port, int ch, int note) noexcept
     }
 }
 
-void OutScheduler::note(int port, int ch, int note, int vel, std::int64_t t, std::int64_t length, int owner) noexcept
+void OutScheduler::note(int port, int ch, int note, int vel, std::int64_t t, std::int64_t length, int owner,
+                        bool externalGate) noexcept
 {
     if (port < 0 || port >= kMaxPorts || note < 0 || note > 127)
         return;
@@ -73,6 +74,8 @@ void OutScheduler::note(int port, int ch, int note, int vel, std::int64_t t, std
     }
     message(port, u8(0x90 | ch), u8(note), u8(vel), 3, t);
     setSounding(port, ch, note, true);
+    if (externalGate)
+        return; // the note's off is the player's release (the guards still end it on stop / track end)
     if (numOffs_ == kMaxPendingOffs)
     {
         // No room for the off: end the note at once rather than leave it hanging.

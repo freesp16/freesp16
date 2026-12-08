@@ -445,8 +445,24 @@ private:
             setFaderFromY(dragTrack_, y);
             return true;
         }
+        if (e.value == touch::kDrag)
+        {
+            // FADER JUMP off: a drag that begins on a strip captures its fader from here — a bare tap only selects.
+            for (int t = 1; t <= kTracks; ++t)
+            {
+                const auto r = ChannelStrip::rect(t);
+                if (! contains({r.x - 2, r.y, ChannelStrip::kPitch, r.h}, x, y))
+                    continue;
+                host_->selectTrack(t);
+                dragTrack_ = t;
+                setFaderFromY(t, y);
+                return true;
+            }
+            return false;
+        }
         if (e.value != touch::kDown)
             return false;
+        const bool jump = host_->values().get("mixer.faderJump", 0) > 0.5f;
         for (int t = 1; t <= kTracks; ++t)
         {
             const auto r = ChannelStrip::rect(t);
@@ -457,9 +473,9 @@ private:
                 setTrackParam(*host_, "track.mute", t, trackFlag(*host_, "track.mute", t) ? 0.0f : 1.0f);
             else if (contains(ChannelStrip::soloRect(t), x, y))
                 setTrackParam(*host_, "track.solo", t, trackFlag(*host_, "track.solo", t) ? 0.0f : 1.0f);
-            else if (contains(ChannelStrip::meterRect(t), x, y))
+            else if (contains(ChannelStrip::meterRect(t), x, y) && jump)
             {
-                dragTrack_ = t; // the fader follows the finger (UID-561)
+                dragTrack_ = t; // the fader follows the finger (UID-561); FADER JUMP on
                 setFaderFromY(t, y);
             }
             return true;

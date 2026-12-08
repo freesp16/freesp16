@@ -172,6 +172,7 @@ constexpr RowSpec kStripRows[] = {
     {kAction, "USER2 SETTING", {}, "utility.touchStrip.user2"},
     {kValue, "PITCH RANGE", "settings.pitchRange"},
     {kValue, "STRIP ACTS ON", "ribbon.applyTo"},
+    {kValue, "FADER JUMP", "mixer.faderJump"}, // ON: a touch sets the fader; OFF: the first touch only selects
 };
 constexpr SectionSpec kPads[] = {{"PADS", kPadRows}, {"TOUCH STRIP", kStripRows}};
 

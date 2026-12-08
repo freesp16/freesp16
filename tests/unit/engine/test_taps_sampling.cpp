@@ -339,16 +339,16 @@ TEST_CASE("taps.live: a 1-beat take starts at the pattern boundary, loops after 
     namespace ls = engine::voice::lockslot;
     float v = 0.0f;
     REQUIRE(e.locks->get(ls::Start, v));
-    CHECK(v == 0.0f); // the file is exactly the window: the loop starts at its 0, no margin
+    CHECK(v == static_cast<float>(kBeat)); // the loop is the window: the capture's beat of margin into the file
     REQUIRE(e.locks->get(ls::Length, v));
     CHECK(v == static_cast<float>(kBeat));
     REQUIRE(e.locks->get(ls::Loop, v));
     CHECK(v == 1.0f);
     CHECK((rig.playFrames - kBlockFrames + e.frame) % kPassFrames <= 1); // on the pass end (frame rounding)
 
-    // NUDGE restarts the loop with the moved window (front-only: the file has no pre-margin); unload stops the loop.
+    // NUDGE restarts the loop with the moved window (± the capture's margins); unload stops the loop.
     live.setNudge(-100);
-    CHECK(live.take().nudge == 0); // a pull back is refused
+    CHECK(live.take().nudge == -100); // earlier: into the capture's pre-margin
     live.setNudge(100);
     CHECK(live.state() == LiveState::LoopPending);
     CHECK(live.take().nudge == 100);
@@ -407,7 +407,8 @@ TEST_CASE("taps.live: RETRO takes the window that ends at the boundary; MANUAL r
     const std::int64_t boundaryHead = rig.head() - kBlockFrames;
     CHECK(live.take().length == kBeat / 2);
     CHECK(std::llabs(live.take().start - (boundaryHead + frame + kBlockFrames - kBeat / 2)) <= 1);
-    rig.run(2);
+    while (live.state() == LiveState::Recording)
+        rig.step(); // the capture's trailing margin beat reaches the ring
     CHECK(live.state() == LiveState::Done);
 
     // MANUAL (not RETRO): the take ends at disarm. The arm waits for the next BAR whatever PATTERN QUANTIZE says.
@@ -425,7 +426,7 @@ TEST_CASE("taps.live: RETRO takes the window that ends at the boundary; MANUAL r
     // The start lags the boundary by the LINE IN latency (and the bar lands mid-block): both within one block.
     CHECK(std::llabs(live.take().length - 101 * kBlockFrames) <= kBlockFrames);
     CHECK(static_cast<double>(rig.hub->status.liveBars.load()) ==
-          Catch::Approx(101.0 * kBlockFrames / kBeat / 4.0).margin(kBlockFrames / kBeat / 4.0));
+          Catch::Approx(101.0 * kBlockFrames / kBeat / 4.0).margin(kBlockFrames / static_cast<double>(kBeat) / 4.0));
 }
 
 TEST_CASE("taps.sampling: the per-block calls do not allocate", "[engine][taps][rt]")

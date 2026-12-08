@@ -46,7 +46,7 @@ struct FakeShell final : surface::ShellPort
     void showBar(int b) override { bar = b; }
     int entry = 0;
     int stepEntry() const override { return entry; }
-    void trackHit(int t, double) override { hits.push_back(t); }
+    void trackHit(int t, double, int velocity = 0) override { hits.push_back(t); (void)velocity; }
     bool showing(Destination d) const override { return showingAny && showingNow == d; }
     void open(Destination d) override
     {

@@ -135,13 +135,27 @@ void MidiStage::trackOut(const BlockContext& ctx, std::uint32_t ports) noexcept
         if (e.kind == notes::NoteKind::AllOff || e.kind == notes::NoteKind::Choke)
         {
             outSched_.trackNotesOff(t);
+            endLive(t, e.noteId);
+            continue;
+        }
+        if (e.kind == notes::NoteKind::Off)
+        {
+            // A live pad's release ends its notes at once (the pad is the gate); sequenced steps keep the LENGTH gate.
+            if (e.source == notes::NoteSource::Pad)
+                endLive(t, e.noteId);
             continue;
         }
         if (e.kind != notes::NoteKind::On && e.kind != notes::NoteKind::Half)
-            continue; // Off: the LENGTH gate ends the note (the sequencer's gate has the same length)
+            continue;
         const auto& s = tracks_[static_cast<std::size_t>(scene)][static_cast<std::size_t>(t)];
         const int ch = (outChannel_[static_cast<std::size_t>(t)] - 1) & (kChannels - 1);
         const std::int64_t at = blockStart_ + e.frame;
+        if (e.kind == notes::NoteKind::Pressure)
+        {
+            // The pad's pressure while held: the channel's aftertouch (the ON CHANGE cache skips repeats).
+            sendCc(ports, ch, kCcAt, std::clamp(static_cast<int>(std::lround(e.value * 127.0f)), 0, 127), at);
+            continue;
+        }
         // BANK / PROGRAM p-locks: a trigger with either lock switches the program at it (the locked value, the track's
         // for the rest), before its CCs and notes. Unlocked triggers send nothing: the synth holds the last program.
         const int bankMsb = lockOr(e, LockSlot::MidiBankMsb, -1);
@@ -196,10 +210,60 @@ void MidiStage::trackOut(const BlockContext& ctx, std::uint32_t ports) noexcept
             if (twice)
                 continue;
             played[ii] = n;
+            const bool live = e.source == notes::NoteSource::Pad;
             for (std::uint32_t m = ports, p = 0; m != 0; ++p, m >>= 1)
                 if (m & 1u)
-                    outSched_.note(static_cast<int>(p), ch, n, vel, at, length, t);
+                    outSched_.note(static_cast<int>(p), ch, n, vel, at, length, t, live);
         }
+        if (e.source == notes::NoteSource::Pad)
+            beginLive(t, e.noteId, ch, ports, played); // the release's Off ends exactly these keys
+    }
+}
+
+// ---- live pad gate: a pad's notes sound until its release (the LENGTH gate is only the sequenced step's) ----
+
+// Remembers the chord a live pad started (keyed track + note id; a retrigger refreshes its entry).
+void MidiStage::beginLive(int track, std::int32_t noteId, int ch, std::uint32_t ports,
+                          const std::array<int, core::kMidiNotesPerStep>& keys) noexcept
+{
+    auto* slot = static_cast<LivePad*>(nullptr);
+    for (auto& l : live_)
+        if (l.track == track && l.noteId == noteId)
+        {
+            slot = &l; // the same pad again: its keys refresh
+            break;
+        }
+    if (slot == nullptr)
+        for (auto& l : live_)
+            if (l.track < 0)
+            {
+                slot = &l;
+                break;
+            }
+    if (slot == nullptr)
+        return; // the table is full: the notes keep the LENGTH gate as their safety end
+    slot->track = static_cast<std::int8_t>(track);
+    slot->noteId = noteId;
+    slot->ch = static_cast<std::uint8_t>(ch);
+    slot->ports = ports;
+    for (std::size_t i = 0; i < std::size(slot->keys); ++i)
+        slot->keys[i] = static_cast<std::int8_t>(std::clamp(keys[i], -1, 127));
+}
+
+// The pad's release (or the track's notes ending): Note Off for every key the entry holds, on its ports.
+void MidiStage::endLive(int track, std::int32_t noteId) noexcept
+{
+    for (auto& l : live_)
+    {
+        if (l.track != track || (noteId != 0 && l.noteId != noteId))
+            continue;
+        for (std::uint32_t m = l.ports, p = 0; m != 0; ++p, m >>= 1)
+            if (m & 1u)
+                for (const auto k : l.keys)
+                    if (k >= 0)
+                        outSched_.noteOff(static_cast<int>(p), l.ch, static_cast<int>(k), blockStart_);
+        l.track = -1;
+        l.noteId = 0;
     }
 }
 
@@ -222,7 +286,11 @@ void MidiStage::processOut(const BlockContext& ctx) noexcept
     auto& ts = engine_->transport();
     const auto& tr = ts.transport();
     if (ctx.stoppedThisBlock || ts.hardStopThisBlock() || tr.restartedThisBlock())
+    {
         outSched_.allNotesOff(); // the hanging-note guard: stop (a restart stopped too)
+        for (auto& l : live_)
+            l.track = -1;
+    }
     const std::uint32_t ports = unitOut_ & (kMaxPorts < 32 ? (1u << kMaxPorts) - 1u : ~0u);
     trackOut(ctx, ports);
     const ClockOutSettings s {out_[static_cast<std::size_t>(Enable::Clock)], out_[static_cast<std::size_t>(Enable::StartStop)],

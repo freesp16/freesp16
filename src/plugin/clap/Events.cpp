@@ -201,8 +201,10 @@ bool pushNote(InputEvents& out, NoteDialect dialect, std::int16_t port, const en
     constexpr int kMidiChannels = 16; // lint-ok: the MIDI 1.0 channel count, not a track count
     const int channel = e.channel % kMidiChannels;
     const auto ch = static_cast<std::int16_t>(channel);
-    // The pitch the router resolved: note 60 + the event's semitones (MIDI key − 60, scale pad, transpose).
-    const auto key = static_cast<std::int16_t>(std::clamp(60 + e.semitones, 0, 127));
+    // A keyed pattern note carries its own key (the roll's); the rest resolve the router's 60 + semitones
+    // (a MIDI key − 60, a scale pad, transpose, a step's PITCH lock).
+    const auto key =
+        static_cast<std::int16_t>(std::clamp(e.keyed ? static_cast<int>(e.key) : 60 + e.semitones, 0, 127));
     const auto status = [&](std::uint8_t hi) noexcept { return static_cast<std::uint8_t>(hi | channel); };
     const auto upPort = static_cast<std::uint16_t>(std::max<std::int16_t>(port, 0));
     // The engine's ids start at 1; kNoNote (0) names no note, which CLAP writes -1 (sp16plugins 4.4).

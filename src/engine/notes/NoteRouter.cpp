@@ -124,6 +124,17 @@ bool NoteRouter::pushLive(const LiveNote& t) noexcept
         e.source = NoteSource::Pad;
         const int pad = t.pad;
         auto& held = heldPads_[static_cast<std::size_t>(pad)];
+        if (t.pressure > 0) // the held pad's pressure: aftertouch on the note the press started
+        {
+            if (held.track < 0)
+                return true;
+            e.kind = NoteKind::Pressure;
+            e.value = t.pressure >= 127 ? 1.0f : static_cast<float>(t.pressure) / 127.0f;
+            e.track = static_cast<std::uint8_t>(held.track);
+            e.semitones = held.semitones;
+            e.noteId = held.noteId;
+            return push(e);
+        }
         if (t.velocity == 0) // the press's note hears the release, whatever the pad mode is now
         {
             if (held.track < 0)
@@ -325,6 +336,7 @@ void NoteRouter::process() noexcept
         if (hit)
         {
             ++hits_[static_cast<std::size_t>(t)]; // the pad-flash feed (wraps)
+            lastVel_[static_cast<std::size_t>(t)] = e.velocity;
             // A plug-in track's step plays its PITCH lock as semitones on the note (a sample voice reads the lock
             // itself; a plug-in only gets a key). Fractions round to the nearest semitone.
             float lockedPitch = 0.0f;

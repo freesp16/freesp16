@@ -117,7 +117,7 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
                 (n % 12) == 0 ? p.borderStrong : theme::withOpacity(p.border, 0.5f));
     }
 
-    // The vertical lines: bars strong, beats 70 %, 16ths 50 % when they are wide enough.
+    // The vertical lines: bars read (text3), beats 70 %, 16ths 50 % when they are wide enough.
     const float stepW = tickW * 120.0f;
     for (int t = 0; t <= m.lengthSteps * 120; t += 30)
     {
@@ -127,7 +127,7 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
         const bool bar = t % 1920 == 0, beat = t % 480 == 0, step = t % 120 == 0;
         if (bar || beat || (step && stepW >= 14.0f) || (stepW >= 160.0f))
             dl.fill({x - 0.5f, g.y, 1, g.h},
-                    bar ? p.borderStrong
+                    bar ? p.text3
                         : theme::withOpacity(p.borderStrong, beat ? 0.7f : 0.5f));
     }
 

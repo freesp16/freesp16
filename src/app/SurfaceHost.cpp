@@ -51,9 +51,15 @@ public:
     int heldStep() const override { return shell_.state().heldPatternStep(); }
     void showBar(int bar0) override { shell_.state().shownBar = bar0; }
     int stepEntry() const override { return shell_.state().stepEntry; }
-    void trackHit(int track0, double nowMs) override
+    void trackHit(int track0, double nowMs, int velocity) override
     {
-        shell_.state().tracks[static_cast<std::size_t>(track0 & (core::kTracks - 1))].lastHitMs = nowMs;
+        auto& st = shell_.state().tracks[static_cast<std::size_t>(track0 & (core::kTracks - 1))];
+        st.lastHitMs = nowMs;
+        if (velocity > 0) // the HOME tile's velocity bar (the tracks with no audio meter)
+        {
+            st.velocityLevel = static_cast<float>(velocity);
+            st.velocityMs = nowMs;
+        }
     }
     bool showing(Destination d) const override
     {
@@ -215,7 +221,7 @@ bool SurfaceHost::frame(double nowMs, const engine::UiFeed* feed)
                 if (hits != noteHits_[static_cast<std::size_t>(t)])
                 {
                     noteHits_[static_cast<std::size_t>(t)] = hits;
-                    router_.noteHit(t, nowMs);
+                    router_.noteHit(t, nowMs, engine_->engine().router().lastOnVelocity(t));
                 }
             }
     }

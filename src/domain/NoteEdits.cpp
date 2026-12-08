@@ -251,12 +251,15 @@ int quantizeNotes(edit::CommandBus& bus, TrackPattern at, int gridTicks, int swi
 {
     auto p = withNotes(bus, at);
     const auto t = static_cast<std::uint8_t>(at.track & (core::kTracks - 1));
+    // The grid spans the track's own loop (its TRACK LENGTH, else the pattern's): notes live there, and a hit that
+    // leans past its end lands on the next pass's downbeat (tick 0).
+    const int steps = p.trackSteps(t);
     int moved = 0;
     for (auto& n : p.notes)
     {
         if (n.track != t)
             continue;
-        const int q = quantizeNoteStart(n.start, gridTicks, swingPercent, p.length);
+        const int q = quantizeNoteStart(n.start, gridTicks, swingPercent, steps);
         if (q != n.start)
         {
             n.start = static_cast<std::uint16_t>(q);

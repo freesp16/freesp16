@@ -9,18 +9,18 @@
 //                              transport frame it belongs to; 0 for RESAMPLE), end = start + length exactly (length =
 //                              beats × 60 / BPM × fs, rounded once). RETRO (v2: the ring-buffer mode of v1 kept as an
 //                              option) takes the window that ENDS at the boundary instead: the take is complete at once.
-//                              The take FILE is exactly this window — the sample in the slot is the grid's region, no
-//                              margins. LoopPending + a boundary → one On of the track at that frame with the locks
-//                              START = LOOP START = nudge, LENGTH = the take − nudge, LOOP on, PITCH 0, STRETCH off,
+//                              The capture keeps one beat on each side of the window (the margin): the loop is the
+//                              window exactly (its LENGTH is the set REC LENGTH), the file carries the margins.
+//                              LoopPending + a boundary → one On of the track at that frame with the locks
+//                              START = LOOP START = margin + nudge, LENGTH = the take, LOOP on, PITCH 0, STRETCH off,
 //                              REVERSE off → Looping.
 //   afterWrite(head)           after the ring write: Recording and head ≥ end → Done (the window is complete; the
 //                              services build the take buffer on a worker).
 //   takeReady(track, seq)      the take buffer of take `seq` is installed in the track's sample slot (posted before
 //                              this call, FIFO order) → LoopPending when LOOP AFTER REC is on (SMP-023). A buffer that
 //                              is late simply waits for the next boundary — never mid-step.
-//   setNudge(frames)           SMP-024, front-only: 0 … +1 beat (the file has no pre-margin to pull back into), moves
-//                              the window only (no copy); while Looping the loop restarts with the new window at the
-//                              next boundary.
+//   setNudge(frames)           SMP-024: −1 … +1 beat (the capture's margins), moves the loop window only (no copy);
+//                              while Looping the loop restarts with the moved window at the next boundary.
 //
 // REC LENGTH (A p.14–15, v2): 1/4, 1/2, 1, 2, 4, 8, 16 beats, or MANUAL — the take runs until disarm(), at most
 // kMaxLiveSeconds (64 s; RETRO has no MANUAL: it takes 16 beats).
@@ -66,7 +66,7 @@ std::int64_t beatsToFrames(double beats, double bpm, double sampleRate) noexcept
 
 struct LiveTake
 {
-    std::int64_t start = -1, length = 0; // ring window [start, start + length)
+    std::int64_t start = -1, length = 0; // ring window [start, start + length); the capture spans it ± margin
     std::int32_t nudge = 0;
     bool loopAfterRec = false;
     std::uint8_t track = 0;

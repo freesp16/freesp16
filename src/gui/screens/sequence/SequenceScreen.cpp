@@ -235,8 +235,16 @@ public:
         }
         if (e.control == sp16::Control::SelectorPush && e.kind == Kind::Press)
         {
-            if (! rollNotes_) // among the notes the push does nothing: the notes are chosen, not activated
-                activate(focus_, -1);
+            if (rollNotes_)
+            {
+                // The push deletes the selected note (the roll's own affordance; undoable like every note edit).
+                const int sel = selectedIndex();
+                if (sel >= 0)
+                    host_->command({"seq.noteRemove", host_->state().selectedTrack - 1, sel});
+                selValid_ = false; // gone: the walk restarts from the roll's first note
+                return true;
+            }
+            activate(focus_, -1);
             return true;
         }
         if (touch::isTouch(e))

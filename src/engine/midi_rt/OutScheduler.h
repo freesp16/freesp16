@@ -34,8 +34,10 @@ public:
 
     // The block whose messages are collected: [blockStart, blockStart + 64).
     void beginBlock(std::int64_t blockStart) noexcept { blockStart_ = blockStart; }
-    // owner = the track that plays the note (its notes end with trackNotesOff), −1 = none.
-    void note(int port, int ch, int note, int vel, std::int64_t frame, std::int64_t lengthFrames, int owner = -1) noexcept;
+    // owner = the track that plays the note (its notes end with trackNotesOff), −1 = none. A live note's gate is
+    // external (the pad's release): `externalGate` schedules no off — noteOff / trackNotesOff / allNotesOff end it.
+    void note(int port, int ch, int note, int vel, std::int64_t frame, std::int64_t lengthFrames, int owner = -1,
+              bool externalGate = false) noexcept;
     void noteOff(int port, int ch, int note, std::int64_t frame) noexcept;
     void cc(int port, int ch, int cc, int value, std::int64_t frame) noexcept;
     // `frac` = exact time − frame in 1/65536 frame (clock ticks keep their exact time).

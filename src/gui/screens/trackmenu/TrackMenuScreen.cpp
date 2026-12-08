@@ -89,7 +89,8 @@ constexpr StripSpec kAmpStrip {"AMP ENVELOPE",
                                {"env.velocity", "env.attack", "env.hold", "env.release", "track.triggerMode", ""}};
 constexpr StripSpec kLfoStrip {"LFO", {"lfo.speed", "lfo.depth", "lfo.phase", "", "", ""}},
     kSeqStrip {"SEQUENCE", {"seq.trackLength", "", "", "", "", ""}}, // knob 1: TRACK LENGTH
-    kNoteStrip {"NOTE", {}}, kCc1Strip {"CC1", {}}, kCc2Strip {"CC2", {}}, kMixerStrip {"MIXER", {}};
+    kNoteStrip {"NOTE", {"midi.note", "midi.velocity", "midi.length", "midi.note2", "midi.note3", "midi.note4"}},
+    kCc1Strip {"CC1", {}}, kCc2Strip {"CC2", {}}, kMixerStrip {"MIXER", {}};
 constexpr StripSpec kBrowseStrip {"BROWSE", {}}, kLiveStrip {"LIVE SAMPLING", {}}, kEditStrip {"SAMPLING/EDIT", {}},
     kSelectChStrip {"SELECT CH", {}}, kAs1BankStrip {"BANK SELECT", {}}, kAs1ProgStrip {"PROG CHANGE", {}},
     // The MIDI track's BANK SELECT / PROG CHANGE values (midi.*)

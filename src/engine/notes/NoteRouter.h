@@ -55,6 +55,7 @@ struct LiveNote
 {
     std::int8_t pad = -1;
     std::uint8_t track = 0, velocity = 0, key = 60, channel = 0, port = 0;
+    std::uint8_t pressure = 0; // > 0: the held pad's pressure (aftertouch), not a hit
     std::int32_t recordFrames = 0;
     std::int64_t timeNs = 0;
 };
@@ -159,6 +160,11 @@ public:
     }
     std::uint64_t dropped() const noexcept { return dropped_; }
     std::uint16_t hits(int track) const noexcept { return hits_[static_cast<std::size_t>(track & (kTracks - 1))]; }
+    // The last On's velocity (the HOME tile's velocity bar for the tracks with no audio meter).
+    std::uint8_t lastOnVelocity(int track) const noexcept
+    {
+        return lastVel_[static_cast<std::size_t>(track & (kTracks - 1))];
+    }
 
 private:
     struct HeldMidi
@@ -204,6 +210,7 @@ private:
     int numEvents_ = 0, numApplied_ = 0;
     std::uint64_t dropped_ = 0;
     std::array<std::uint16_t, kTracks> hits_ {};
+    std::array<std::uint8_t, kTracks> lastVel_ {}; // the last On's velocity, for the velocity bar
     std::array<std::int8_t, kTracks> chokedAt_ {}, startedAt_ {}; // this block's choke / On frame per track (−1 none)
     std::array<std::int8_t, kTracks> duckFrame_ {};
     std::uint16_t duckMask_ = 0;

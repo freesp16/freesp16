@@ -94,6 +94,8 @@ public:
     // posted, nothing is posted here.
     int padPress(int pad, int rawVelocity) noexcept;
     void padRelease(int pad) noexcept;
+    // The held pad's pressure (0–127): aftertouch on the note the press started (MIDI out, plug-ins).
+    void padPressure(int pad, int value) noexcept;
     void setPadMode(PadMode m) noexcept;
     void setSelected(int track) noexcept;
     void setShift(bool held) noexcept;

@@ -66,6 +66,28 @@ public:
         c.spec = &shown;
     }
 
+    // GRID SNAP: the knobs' START / LOOP START / LENGTH land on the grid as the dragged flags do (PLY-004).
+    bool stripTurn(int column0, const ColumnSpec& spec, int detents, bool fine) override
+    {
+        if (column0 < 1 || column0 > 3 || host_ == nullptr || detents == 0)
+            return false;
+        const int t = host_->state().selectedTrack;
+        if (! trackFlag(*host_, "playback.gridSnap", t))
+            return false;
+        const float v = host_->values().get(kCursorIds[static_cast<std::size_t>(column0 - 1)],
+                                            host_->state().trackScope());
+        float nv = spec.step(v, detents, fine);
+        const auto m = model();
+        if (column0 == 3) // LENGTH moves the END flag: snap the end, keep the start
+            nv = static_cast<float>(std::max<std::int64_t>(
+                1, snapFrame(m.start + static_cast<std::int64_t>(nv), m, true) - m.start));
+        else
+            nv = static_cast<float>(
+                std::clamp<std::int64_t>(snapFrame(static_cast<std::int64_t>(nv), m, false), 0, m.frames));
+        setTrackParam(*host_, kCursorIds[static_cast<std::size_t>(column0 - 1)], t, nv);
+        return true;
+    }
+
     // The rail (SET SLICE · SET SCALE · REVERSE · GRID SNAP) is the shell's; the rotary zooms the waveform (UI-237), so
     // the rail gets the focus with SHIFT + push (Shell) and turning past GRID SNAP returns it here.
     bool railFocusEnter(int) override { return true; }

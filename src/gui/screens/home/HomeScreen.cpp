@@ -28,9 +28,10 @@ constexpr StripSpec kHomeStrip {
     "TRACK {track}",
     {"track.volume", "track.pan", "playback.pitch", "playback.stretch", "playback.loop", "track.triggerMode"}};
 constexpr StripSpec kHomeThruStrip {"TRACK {track}", {"track.volume", "track.pan", "", "", "", "track.triggerMode"}};
-constexpr StripSpec kHomeMidiStrip {
-    "TRACK {track}", {"midi.note", "midi.velocity", "midi.length", "midi.note2", "midi.note3", "midi.note4"}};
-constexpr StripSpec kHomeAs1Strip {"TRACK {track}", {"midi.note", "midi.velocity", "midi.length", "", "", ""}}; // mono
+// A MIDI track's HOME knobs: knob 1 is the scale AREA (the pads' note range); the note family lives in the TRACK
+// MENU's NOTE card (a note track's strip there).
+constexpr StripSpec kHomeMidiStrip {"TRACK {track}", {"midi.scale.area", "", "", "", "", ""}};
+constexpr StripSpec kHomeAs1Strip {"TRACK {track}", {"midi.scale.area", "", "", "", "", ""}}; // mono
 
 constexpr std::string_view kNumbers[] = {"#01", "#02", "#03", "#04", "#05", "#06", "#07", "#08",
                                          "#09", "#10", "#11", "#12", "#13", "#14", "#15", "#16"};
@@ -60,7 +61,16 @@ TrackTileModel TrackGrid::model(int t, const UiContext& ctx) const noexcept
     const double since = ctx.nowMs - std::max(s.lastHitMs, feeds.lastHitMs(t));
     if (since >= 0 && since < tk::motionPadFlashMs)
         m.flash = static_cast<float>(1.0 - since / tk::motionPadFlashMs);
-    m.levelDb = feeds.live() ? std::max(feeds.track(t).db[0], feeds.track(t).db[1]) : s.levelDb;
+    if (trackMode(*host_, t) == 1 || trackMode(*host_, t) == 3)
+    {
+        // A MIDI / AS-1 tile has no audio meter: its bar is the last note's velocity, held then decaying.
+        const double vs = ctx.nowMs - s.velocityMs;
+        const float level =
+            vs >= 0.0 && vs < 700.0 ? s.velocityLevel * static_cast<float>(1.0 - vs / 700.0) : 0.0f;
+        m.levelDb = level >= 1.0f ? 0.0f : level > 0.0f ? -48.0f + 48.0f * level / 127.0f : -120.0f;
+    }
+    else
+        m.levelDb = feeds.live() ? std::max(feeds.track(t).db[0], feeds.track(t).db[1]) : s.levelDb;
     m.loading = s.loading;
     m.colour = padColour(*host_, t);
     if (variant_ == TrackTileModel::Variant::Setting)

@@ -159,8 +159,8 @@ void LiveSampler::setNudge(std::int32_t frames) noexcept
 {
     pendingNudge_ = frames;
     const std::int32_t m = margin_;
-    // The take file is exactly the window (no pre-margin), so the nudge can only trim from the front: [0, one beat].
-    const std::int32_t n = frames < 0 ? 0 : (frames > m ? m : frames);
+    // The take keeps one beat of capture on each side of the window: the nudge moves the loop ± one beat within it.
+    const std::int32_t n = frames < -m ? -m : (frames > m ? m : frames);
     if (n != take_.nudge)
     {
         take_.nudge = n;
@@ -210,20 +210,21 @@ void LiveSampler::schedule(const BlockContext& ctx, int frame, std::int64_t head
         take_.loopAfterRec = loopAfterRec_;
         margin_ = static_cast<std::int32_t>(kSecondsPerMinute / bpm_ * sampleRate_ + 0.5);
         const std::int32_t m = margin_;
-        take_.nudge = pendingNudge_ < 0 ? 0 : (pendingNudge_ > m ? m : pendingNudge_);
+        take_.nudge = pendingNudge_ < -m ? -m : (pendingNudge_ > m ? m : pendingNudge_);
         ++seq_;
         state_ = LiveState::Recording;
         statusDirty_ = true;
     }
     else if (frame >= 0 && state_ == LiveState::LoopPending && router != nullptr)
     {
-        // The window inside the take buffer, looped (the voice's playback lock slots). The file is exactly the take's
-        // window, so the nudge (clamped ≥ 0) shifts the loop's start in and shortens it by the same amount.
+        // The window inside the take buffer, looped (the voice's playback lock slots). The file keeps one beat of
+        // capture on each side of the window: the loop is the window exactly (its LENGTH is the set REC LENGTH), and
+        // the nudge moves it ± one beat within the capture — earlier for the residual sync error, later likewise.
         namespace ls = voice::lockslot;
-        const auto start = static_cast<float>(take_.nudge);
+        const auto start = static_cast<float>(margin_ + take_.nudge);
         lockValues_[ls::Start] = start;
         lockValues_[ls::LoopStart] = start;
-        lockValues_[ls::Length] = static_cast<float>(take_.length - take_.nudge);
+        lockValues_[ls::Length] = static_cast<float>(take_.length);
         lockValues_[ls::Pitch] = 0.0f;
         lockValues_[ls::TimeStretch] = 0.0f;
         lockValues_[ls::Loop] = 1.0f;
@@ -258,7 +259,7 @@ void LiveSampler::afterWrite(std::int64_t head, CaptureStatus* status) noexcept
 {
     if (state_ != LiveState::Recording)
         return;
-    if (take_.length < 0) // disarmed while recording: the take ends at the head (≥ 1 frame)
+    if (take_.length < 0) // disarmed while recording: the take ends at the head (≥ 1 frame), no trailing margin
     {
         take_.length = head > take_.start ? head - take_.start : 1;
         if (manual_)
@@ -266,8 +267,11 @@ void LiveSampler::afterWrite(std::int64_t head, CaptureStatus* status) noexcept
             const double beats = static_cast<double>(take_.length) * bpm_ / (kSecondsPerMinute * sampleRate_);
             bars_ = static_cast<float>(beats / model::musictime::kQuartersPerBar);
         }
+        state_ = LiveState::Done;
+        publish(status);
+        return;
     }
-    if (head >= take_.start + take_.length)
+    if (head >= take_.start + take_.length + margin_) // the capture's beat of margin after the window is in too
     {
         state_ = LiveState::Done;
         publish(status);

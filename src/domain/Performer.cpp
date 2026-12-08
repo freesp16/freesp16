@@ -153,6 +153,18 @@ void Performer::padRelease(int pad) noexcept
     bridge_->postNote(n);
 }
 
+void Performer::padPressure(int pad, int value) noexcept
+{
+    if (pad < 0 || pad >= core::kPads || bridge_ == nullptr || value <= 0)
+        return;
+    engine::notes::LiveNote n;
+    n.pad = static_cast<std::int8_t>(pad);
+    n.track = static_cast<std::uint8_t>(pad);
+    n.velocity = 0;
+    n.pressure = static_cast<std::uint8_t>(std::clamp(value, 0, 127));
+    bridge_->postNote(n); // queued: the aftertouch follows the press it belongs to
+}
+
 void Performer::setPadMode(PadMode m) noexcept
 {
     mode_ = m;

@@ -192,7 +192,9 @@ void InputRouter::route(const hal::ControlEvent& e, double nowMs)
             pads_.pad(sp16::indexOf(c) - 1, e.value, press, nowMs);
         if ((cap & kSharePads) != 0)
             shell_.forward(e, nowMs);
-        return; // pressure: no consumer yet
+        if (e.kind == Kind::Pressure) // the pads answer pressure: the held note's aftertouch (MIDI out, plug-ins)
+            perf_.padPressure(sp16::indexOf(c) - 1, e.value);
+        return;
     }
     // A SCENE / PATTERN / length mode owns the step and BAR keys over the screen's capture (StepKeys.h).
     const bool keyMode = steps_.ownsStepKeys();

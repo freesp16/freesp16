@@ -48,7 +48,7 @@ public:
     virtual int heldStep() const { return 0; }
     virtual int stepEntry() const { return 0; } // SEQUENCE's TRIGGER TYPE: 0 FULL, 1 HALF, 2 PARAM
     // A pad hit for the screen's track tiles (HOME's flash).
-    virtual void trackHit(int /*track0*/, double /*nowMs*/) {}
+    virtual void trackHit(int /*track0*/, double /*nowMs*/, int /*velocity*/) {}
     virtual bool showing(Destination) const = 0;
     virtual void open(Destination) = 0;
     virtual void back() = 0;

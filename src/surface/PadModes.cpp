@@ -189,17 +189,17 @@ void PadModes::tick(double nowMs)
     sync();
 }
 
-void PadModes::hit(int track, int pad, double nowMs)
+void PadModes::hit(int track, int pad, double nowMs, int velocity)
 {
     lastHit_[static_cast<std::size_t>(track & (core::kTracks - 1))] = nowMs;
     lastPadHit_[static_cast<std::size_t>(pad & (core::kPads - 1))] = nowMs;
-    shell_.trackHit(track, nowMs);
+    shell_.trackHit(track, nowMs, velocity);
 }
 
-void PadModes::noteHit(int track, double nowMs)
+void PadModes::noteHit(int track, double nowMs, int velocity)
 {
     lastHit_[static_cast<std::size_t>(track & (core::kTracks - 1))] = nowMs;
-    shell_.trackHit(track, nowMs);
+    shell_.trackHit(track, nowMs, velocity);
 }
 
 void PadModes::pad(int pad, int velocity, bool pressed, double nowMs)
@@ -228,19 +228,19 @@ void PadModes::pad(int pad, int velocity, bool pressed, double nowMs)
     case PadMode::Track:
         select(pad); // pad n plays and selects track n
         if (perf_.padPress(pad, velocity) > 0)
-            hit(pad, pad, nowMs);
+            hit(pad, pad, nowMs, velocity);
         break;
     case PadMode::Mute: perf_.toggleMute(perf_.currentScene(), pad); break;
     case PadMode::Slice:
         if (perf_.padPress(pad, velocity) > 0)
-            hit(shell_.selectedTrack(), pad, nowMs);
+            hit(shell_.selectedTrack(), pad, nowMs, velocity);
         break;
     case PadMode::Scale:
         if (const int step = shell_.heldStep(); step > 0) // a held step key: the pad's note lands on that step
             perf_.writeNoteAt(perf_.currentScene(), perf_.currentPattern(), shell_.selectedTrack() - 1, step - 1,
                               pad, velocity);
         if (perf_.padPress(pad, velocity) > 0)
-            hit(shell_.selectedTrack(), pad, nowMs);
+            hit(shell_.selectedTrack(), pad, nowMs, velocity);
         break;
     }
 }
