@@ -77,10 +77,11 @@ void Resonator::prepare(double sampleRate, int)
     while (static_cast<double>(len) < need)
         len *= 2;
     len_ = len;
+    const std::size_t samples = std::size_t {4} * static_cast<std::size_t>(len_);
     for (auto& b : buf_)
     {
-        b = std::make_unique<float[]>(static_cast<std::size_t>(4 * len_)); // rt-ok: prepare(), message thread
-        std::memset(b.get(), 0, sizeof(float) * static_cast<std::size_t>(4 * len_));
+        b = std::make_unique<float[]>(samples); // rt-ok: prepare(), message thread
+        std::memset(b.get(), 0, sizeof(float) * samples);
     }
     dcR_ = static_cast<float>(1.0 - 2.0 * dsp::delay::kPi * static_cast<double>(kDcHz) / sampleRate);
     reset();

@@ -55,8 +55,9 @@ std::string_view TrackTile::middleTruncate(std::string_view name, float maxW, Te
         std::size_t from = name.size() - tail;
         while (from < name.size() && (static_cast<unsigned char>(name[from]) & 0xC0) == 0x80)
             ++from;
+        static constexpr char kEllipsis[3] = {'\xE2', '\x80', '\xA6'};
         std::memcpy(out, name.data(), head);
-        std::memcpy(out + head, "\xE2\x80\xA6", 3);
+        std::memcpy(out + head, kEllipsis, sizeof kEllipsis);
         std::memcpy(out + head + 3, name.data() + from, name.size() - from);
         const std::string_view v{out, head + 3 + name.size() - from};
         if (measure(style, v) <= maxW)

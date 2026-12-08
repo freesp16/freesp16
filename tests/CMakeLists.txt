@@ -89,6 +89,11 @@ set_target_properties(sp16_example_synth PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${A
 if(APP_WERROR)
     target_compile_options(sp16_example_synth PRIVATE -Werror)
 endif()
+if(APP_TSAN)
+    # Clang TSan leaves __tsan_* undefined in MODULE libraries to resolve from the host executable at dlopen();
+    # override the SDK's -Wl,--no-undefined for the in-tree TSan test build only.
+    target_link_options(sp16_example_synth PRIVATE -Wl,--unresolved-symbols=ignore-in-object-files)
+endif()
 app_unit_tests(plugin DEPS app::plugin)
 if(TARGET tests_plugin)
     add_dependencies(tests_plugin clap_effect_fixture clap_behaviour_fixture sp16_example_synth clap_crash_fixture
@@ -180,3 +185,11 @@ app_harness_bench(bench_decode DEPS app::services)
 app_harness_bench(bench_plugin DEPS app::plugin)
 add_dependencies(bench_plugin clap_behaviour_fixture sp16_example_synth)
 target_compile_definitions(bench_plugin PRIVATE CLAP_FIXTURE_DIR="${APP_CLAP_FIXTURE_DIR}")
+
+# Multi-threaded SP-16 full-load soak & concurrency stress test (AllTypes + SP-16 OnDemand lean mode).
+add_executable(tests_stress_soak stress/test_stress_soak.cpp)
+target_link_libraries(tests_stress_soak PRIVATE app::engine app::fx app::dsp deck::base)
+target_include_directories(tests_stress_soak PRIVATE ${PROJECT_SOURCE_DIR}/src)
+app_target_defaults(tests_stress_soak)
+add_test(NAME "stress: soak" COMMAND tests_stress_soak --seconds 1 --mode both)
+set_tests_properties("stress: soak" PROPERTIES LABELS stress)

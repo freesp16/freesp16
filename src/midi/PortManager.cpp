@@ -80,8 +80,18 @@ base::Result<void> PortManager::attach(int slot, std::unique_ptr<hal::MidiPort> 
     s->port = std::move(port);
     // A new producer / consumer on the slot's queues (the previous threads are gone).
     hub_.releasePort(slot);
+    // Drain anything a previous attachment left in this slot's merge queues before the new writer starts
+    // and before updateMask() advertises the slot to readers (draining inside writerLoop would race with
+    // readers that start forwarding as soon as attach() returns).
+    MergeMsg stale {};
     for (auto& q : (*merge_)[static_cast<std::size_t>(slot)])
+    {
         q.releaseOwnership();
+        while (q.pop(stale))
+        {
+        }
+        q.releaseOwnership();
+    }
     for (auto& to : *merge_)
         to[static_cast<std::size_t>(slot)].releaseOwnership();
     Slot& ref = *s;
@@ -115,13 +125,13 @@ void PortManager::detach(int slot) noexcept
 {
     if (! attached(slot))
         return;
-    auto& s = slots_[static_cast<std::size_t>(slot)];
+    auto s = std::move(slots_[static_cast<std::size_t>(slot)]);
+    updateMask();
     s->stopping.store(true, std::memory_order_release);
     s->stop.signal();
     s->reader.join();
     s->writerThread.join();
     s.reset();
-    updateMask();
     hub_.bumpGeneration(slot);
 }
 
@@ -186,9 +196,6 @@ bool PortManager::pushMerge(int to, int from, const MergeMsg& m) noexcept
 
 void PortManager::forward(Slot& src, const Message& m) noexcept
 {
-    const std::uint8_t ownBits = own_.load(std::memory_order_relaxed);
-    const OwnOutput own {(ownBits & 1) != 0, (ownBits & 2) != 0, (ownBits & 4) != 0};
-    const std::uint32_t unit = unitOut_.load(std::memory_order_relaxed);
     const std::uint32_t writers = hub_.outputMask(); // outputs with a writer thread
     const int from = src.index;
     for (int to = 0; to < kSlots; ++to)
@@ -199,6 +206,9 @@ void PortManager::forward(Slot& src, const Message& m) noexcept
         bool ok = true;
         if (m.kind == Message::Kind::Short)
         {
+            const std::uint32_t unit = unitOut_.load(std::memory_order_relaxed);
+            const std::uint8_t ownBits = own_.load(std::memory_order_relaxed);
+            const OwnOutput own {(ownBits & 1) != 0, (ownBits & 2) != 0, (ownBits & 4) != 0};
             if ((unit >> to & 1u) != 0 && ! mergePasses(m.bytes[0], own))
                 continue; // a merge with our own clock / transport out: the incoming one is not doubled
             MergeMsg mm {m.timeNs, static_cast<std::uint8_t>(m.bytes.size()), false, true, false, {}};
@@ -299,12 +309,6 @@ void PortManager::writerLoop(Slot& s) noexcept
     bool pollingOut = false, hwOn = false, hwTried = false;
     std::array<base::os::PollReady, 4> ready {};
     auto& queues = (*merge_)[slot];
-    // What a previous attachment left in the merge queues is stale.
-    MergeMsg m {};
-    for (auto& q : queues)
-        while (q.pop(m))
-        {
-        }
     std::array<MergeMsg, kSlots> held {};
     std::array<bool, kSlots> hasHeld {};
     int sysexOwner = -1; // the input whose SysEx is being collected (the others' SysEx waits)

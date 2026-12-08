@@ -19,4 +19,5 @@ docker run --rm -v "$root":/w -v "$deck":/deck -w /w -e HOST_UID="$(id -u)" -e H
   if [ -n "$tc" ] && [ ! -f "$tc" ]; then rm -rf build/unit-armel; fi
   cmake --preset unit-armel >/dev/null
   cmake --build --preset unit-armel -- $JOBS
-  sh /deck/toolchains/sp16/check-glibc.sh build/unit-armel/src/app/freesp16'
+  sh /deck/toolchains/sp16/check-glibc.sh build/unit-armel/src/app/freesp16
+  bash scripts/ci-audit.sh --rt-audit build/unit-armel'

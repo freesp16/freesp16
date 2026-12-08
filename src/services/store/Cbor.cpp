@@ -255,10 +255,10 @@ bool operator== (const Value& a, const Value& b)
     const auto& mb = b.asMap();
     if (ma.size() != mb.size())
         return false;
-    for (const auto& [k, v] : ma)
+    for (const auto& entry : ma)
     {
-        const auto it = std::find_if(mb.begin(), mb.end(), [&](const auto& e) { return e.first == k; });
-        if (it == mb.end() || ! (it->second == v))
+        const auto it = std::find_if(mb.begin(), mb.end(), [&](const auto& e) { return e.first == entry.first; });
+        if (it == mb.end() || ! (it->second == entry.second))
             return false;
     }
     return true;
@@ -266,11 +266,11 @@ bool operator== (const Value& a, const Value& b)
 
 std::int64_t Value::asInt() const noexcept
 {
-    if (isInt())
-        return std::get<std::int64_t>(v_);
-    if (isFloat())
+    if (const auto* i = std::get_if<std::int64_t>(&v_))
+        return *i;
+    if (const auto* f = std::get_if<double>(&v_))
     {
-        const double d = std::get<double>(v_);
+        const double d = *f;
         if (! (d >= -9.2e18 && d <= 9.2e18))
             return 0;
         return static_cast<std::int64_t>(d);
@@ -280,10 +280,10 @@ std::int64_t Value::asInt() const noexcept
 
 double Value::asDouble() const noexcept
 {
-    if (isFloat())
-        return std::get<double>(v_);
-    if (isInt())
-        return static_cast<double>(std::get<std::int64_t>(v_));
+    if (const auto* f = std::get_if<double>(&v_))
+        return *f;
+    if (const auto* i = std::get_if<std::int64_t>(&v_))
+        return static_cast<double>(*i);
     return 0.0;
 }
 
@@ -308,7 +308,10 @@ Map& Value::map()
 
 const Value* Value::find(std::int64_t key) const noexcept
 {
-    for (const auto& [k, v] : asMap())
+    const auto* m = std::get_if<Map>(&v_);
+    if (m == nullptr)
+        return nullptr;
+    for (const auto& [k, v] : *m)
         if (k.isInt() && k.asInt() == key)
             return &v;
     return nullptr;
@@ -316,8 +319,11 @@ const Value* Value::find(std::int64_t key) const noexcept
 
 const Value* Value::find(std::string_view key) const noexcept
 {
-    for (const auto& [k, v] : asMap())
-        if (k.isText() && k.asText() == key)
+    const auto* m = std::get_if<Map>(&v_);
+    if (m == nullptr)
+        return nullptr;
+    for (const auto& [k, v] : *m)
+        if (const auto* s = std::get_if<std::string>(&k.v_); s != nullptr && *s == key)
             return &v;
     return nullptr;
 }

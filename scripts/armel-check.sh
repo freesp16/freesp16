@@ -15,6 +15,7 @@ docker run --rm -v "$root":/w -v "$deck":/deck -w /w -e HOST_UID="$(id -u)" -e H
   cmake --build --preset armel-headless
   sh /deck/toolchains/sp16/check-glibc.sh build/armel-headless/src/app/freesp16 build/armel-headless/tests/tests_*[!.cmake] \
     build/armel-headless/tests/golden/tests_golden
+  bash scripts/ci-audit.sh --rt-audit build/armel-headless
   command -v qemu-arm >/dev/null || { apt-get update >/dev/null && apt-get install -y --no-install-recommends qemu-user >/dev/null; } # images before v2
   status=0
   ulimit -c 0 # the crash-isolation tests crash a probe on purpose: no qemu core files in the tree
@@ -22,10 +23,13 @@ docker run --rm -v "$root":/w -v "$deck":/deck -w /w -e HOST_UID="$(id -u)" -e H
   export FREESP16_QEMU=$(command -v qemu-arm) FREESP16_QEMU_SYSROOT=/opt/sp16/sysroot
   # tests_golden runs every committed golden case bit-exact (parity) on the NEON build.
   for t in build/armel-headless/tests/tests_* build/armel-headless/tests/golden/tests_golden; do
-    case "$t" in *.cmake) continue;; esac
+    case "$t" in *.cmake|*/tests_stress_soak) continue;; esac
     printf "%-48s " "$t"
     qemu-arm -L /opt/sp16/sysroot "$t" >/tmp/out.txt 2>&1 && grep -E "^(All tests passed|test cases:)" /tmp/out.txt || { status=1; cat /tmp/out.txt; }
   done
+  printf "%-48s " "build/armel-headless/tests/tests_stress_soak"
+  qemu-arm -L /opt/sp16/sysroot build/armel-headless/tests/tests_stress_soak --seconds 1 --mode ondemand >/tmp/soak.txt 2>&1 \
+    && grep -E "^STRESS_SOAK .* PASS$" /tmp/soak.txt || { status=1; cat /tmp/soak.txt; }
   qemu-arm -L /opt/sp16/sysroot build/armel-headless/src/app/freesp16 --run_seconds=1 --audio_device=null | tail -1
   # Project open/save under emulation (not the A9 timing: the unit measures that, HIL), the round trip on the ABI.
   qemu-arm -L /opt/sp16/sysroot build/armel-headless/tests/bench_project 1 /tmp/bench || status=1

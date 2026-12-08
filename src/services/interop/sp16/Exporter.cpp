@@ -330,7 +330,7 @@ void trackToIr(Ctx& c, const model::Track& in, ir::Track& out, const Samples& sa
     if (in.lfo.destination.empty())
         l.destination = 0;
     else if (const auto id = lfoId(in.lfo.destination, in))
-        l.destination = *id;
+        l.destination = id;
     else
     {
         c.lost(lp + "destination", in.lfo.destination, "0", "no stock destination id known for it", Doc);
@@ -592,8 +592,10 @@ void afsToIr(const model::AfsSettings& a, ir::B& enabled, ir::S& route, ir::S& s
 {
     const ir::S oRoute = route, oSend = send;
     enabled = a.enabled;
-    route = styled(*spelling(a.routeMode, kAfsRoutes), "DaveSmithRouteMode_", oRoute, true);
-    send = styled(*spelling(std::clamp(a.sendMode, 0, 1), kAfsSends), "DaveSmithSendMode_", oSend, true);
+    if (const auto sp = spelling(a.routeMode, kAfsRoutes))
+        route = styled(*sp, "DaveSmithRouteMode_", oRoute, true);
+    if (const auto sp = spelling(std::clamp(a.sendMode, 0, 1), kAfsSends))
+        send = styled(*sp, "DaveSmithSendMode_", oSend, true);
     track = a.sendTrack;
 }
 

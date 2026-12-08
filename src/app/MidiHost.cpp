@@ -160,6 +160,8 @@ void MidiHost::rescan()
 void MidiHost::attachSlot(int slot)
 {
     auto& s = slots_[static_cast<std::size_t>(slot)];
+    if (! s)
+        return;
     s->attached = false;
     auto opened = system_.open(s->id);
     if (! opened)

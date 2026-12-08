@@ -302,7 +302,11 @@ bool PluginFx::editorOpen() const
 void PluginFx::closeEditor()
 {
     if (editorOpen())
-        live(editor_.slot, editor_.scene, editor_.track).screen->close();
+    {
+        const auto l = live(editor_.slot, editor_.scene, editor_.track);
+        if (l.screen != nullptr)
+            l.screen->close();
+    }
     editor_ = {};
 }
 
@@ -415,8 +419,11 @@ bool PluginFx::touch(const gui::UiCommand& c)
     if (! editorOpen())
         return false;
     const auto l = live(editor_.slot, editor_.scene, editor_.track);
+    if (l.screen == nullptr)
+        return false;
     const bool used = l.screen->touch(c.a, c.b, c.c);
-    l.controls->syncScreenBank(); // a /1 plug-in may name other knobs after an input
+    if (l.controls != nullptr)
+        l.controls->syncScreenBank(); // a /1 plug-in may name other knobs after an input
     return used;
 }
 
@@ -425,8 +432,11 @@ bool PluginFx::selector(const gui::UiCommand& c)
     if (! editorOpen())
         return false;
     const auto l = live(editor_.slot, editor_.scene, editor_.track);
+    if (l.screen == nullptr)
+        return false;
     const bool used = c.a == 0 ? l.screen->selectorTurn(c.b) : l.screen->selectorPush();
-    l.controls->syncScreenBank();
+    if (l.controls != nullptr)
+        l.controls->syncScreenBank();
     return used;
 }
 
@@ -461,7 +471,10 @@ void PluginFx::frame(double now)
     }
     if (sh_.screenBlank())
         return; // the screen saver: rendered when the screen wakes
-    const auto d = live(editor_.slot, editor_.scene, editor_.track).screen->frame(static_cast<std::uint32_t>(now));
+    const auto l = live(editor_.slot, editor_.scene, editor_.track);
+    if (l.screen == nullptr)
+        return;
+    const auto d = l.screen->frame(static_cast<std::uint32_t>(now));
     if (d.empty())
         return;
     imageDirty_.clear(); // what this render changed: the image's next serial uploads only these

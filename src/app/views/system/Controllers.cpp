@@ -86,8 +86,12 @@ public:
             return true;
         }
         if (c.id == "controllers.assignLearned")
-            return c.a >= 0 && c.a < static_cast<int>(logical_.size()) &&
-                   host->assignLearned(*sp16::controlFromName(logical_[static_cast<std::size_t>(c.a)]));
+        {
+            if (c.a < 0 || c.a >= static_cast<int>(logical_.size()))
+                return false;
+            const auto ctrl = sp16::controlFromName(logical_[static_cast<std::size_t>(c.a)]);
+            return ctrl.has_value() && host->assignLearned(*ctrl);
+        }
         const auto ports = host->ports();
         if (c.a < 0 || c.a >= static_cast<int>(ports.size()))
             return false;

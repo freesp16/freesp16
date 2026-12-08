@@ -547,7 +547,8 @@ private:
         // The sample's name (the one the row falls back to) in the prompt, so an empty field says what it brings back.
         char prompt[96];
         std::snprintf(prompt, sizeof prompt, "TRACK %d%s%.*s", track + 1, s.sampleName.empty() ? "" : " \xC2\xB7 ",
-                      static_cast<int>(std::min<std::size_t>(s.sampleName.size(), 64)), s.sampleName.data());
+                      static_cast<int>(std::min<std::size_t>(s.sampleName.size(), 64)),
+                      s.sampleName.empty() ? "" : s.sampleName.data());
         r.prompt = prompt;
         r.text = std::string(s.ownName);
         char hint[64];
