@@ -47,6 +47,7 @@ void InputRouter::setOptions(const SurfaceOptions& o)
     perf_.setPreCountBars(o.preCountBars);
     perf_.setStripApplyTo(o.stripApplyTo);
     pads_.setModeHoldMs(o.modeHoldMs);
+    pads_.setHoldMuteSolo(o.holdMuteSolo);
 }
 
 void InputRouter::knob(const hal::ControlEvent& e, double nowMs)
@@ -77,6 +78,7 @@ bool InputRouter::chord(const Chord& ch, const hal::ControlEvent& e, double nowM
         }
         else
             shell_.open(d);
+        pads_.sync(); // the screen may change the pads' mode on the spot (SET SLICE: the pads are slices)
         trace("SURFACE chord shift+%.*s -> %.*s (%.*s)", static_cast<int>(name.size()), name.data(),
               static_cast<int>(destinationName(d).size()), destinationName(d).data(), static_cast<int>(ch.source.size()),
               ch.source.data());
@@ -98,17 +100,22 @@ bool InputRouter::chord(const Chord& ch, const hal::ControlEvent& e, double nowM
         trace("SURFACE chord shift+pattern -> length mode %s", steps_.mode() == KeyMode::Length ? "on" : "off");
         return true;
     case ChordAction::ClearTriggers:
+    {
         if (padsCaptured)
             return false;
         steps_.padWhilePatternHeld();
-        perf_.clearTriggers(perf_.currentScene(), perf_.currentPattern(), pad);
-        trace("SURFACE chord pattern+pad%d -> clear triggers", pad + 1);
+        // SLICE / SCALE: the pads play the selected track, so any pad clears that track (not the pad's own)
+        const int selected = shell_.selectedTrack();
+        const int track = pads_.padsShowSelected() && selected >= 0 && selected < core::kTracks ? selected : pad;
+        perf_.clearTriggers(perf_.currentScene(), perf_.currentPattern(), track);
+        trace("SURFACE chord pattern+pad%d -> clear triggers of track %d", pad + 1, track + 1);
         return true;
-    case ChordAction::Solo:
+    }
+    case ChordAction::MuteHeld:
         if (padsCaptured)
             return false;
-        pads_.solo(pad, nowMs);
-        trace("SURFACE chord mute+pad%d -> solo", pad + 1);
+        pads_.muteHeldPad(pad);
+        trace("SURFACE chord mute+pad%d -> %s", pad + 1, pads_.holdMuteSolo() ? "solo" : "mute");
         return true;
     case ChordAction::MuteOthers:
         if (padsCaptured)

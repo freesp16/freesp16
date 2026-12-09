@@ -8,8 +8,8 @@
 //   - right, what the pad does: the effect and its state, the X / Y knobs with their values (the Master FX texts:
 //     "2.4 kHz"), the effect's options (FILTER TYPE LPF / HPF / BPF and SLOPE 12 / 24 dB/Oct, DELAY SYNC; kept per
 //     effect), DRY / WET and RELEASE (how long the effect rings out after the release, global; tap or drag the bars),
-//     HOLD and STRIP (OFF / XY: the touch strip plays X and Y together along the diagonal, from any screen; tap to
-//     toggle).
+//     HOLD and STRIP (OFF / XY: the touch strip's USER 2 mode, the strip's MODE key — there the touch strip plays X
+//     and Y together along the diagonal, from any screen; tap to switch the mode on or off).
 //   - LOOPER: a REVERSE button in the options' place plays the loop backwards (the badge reads REVERSE).
 //   - two boxes take the rotary, framed in accent like the pad under a finger: EFFECT (the default: turn = the
 //     effect, push = HOLD; turning on past the last effect moves to the other box) and XY FX → MASTER (turn = its
@@ -19,7 +19,8 @@
 //   - knob strip: X, Y (each with its knob's name under the value), DRY / WET, RELEASE | X PARAM, Y PARAM (OFF,
 //     then the effect's knobs — a pair's second effect's too — walked by the encoder). A knob turn on X or Y plays
 //     the effect for a moment (the engine's nudge).
-// The xy.* values are the app's (app/views/frame/XyFxViews.cpp): preferences, the pad's position for the session.
+// The xy.* values are the app's (app/views/frame/XyFxViews.cpp): preferences, the pad's position for the session, the
+// touch strip's mode.
 #include "gui/screens/xyfx/XyFxView.h"
 
 #include "core/Limits.h"

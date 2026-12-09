@@ -2,13 +2,14 @@
 // (kXyFxEffects), its X and Y moving two of its knobs, between the send return + input monitor and the master fader
 // (mix::Hooks::xyFx), independent of the Master FX slot.
 //
-// It sounds while it is played: a finger on the pad (Touch), the touch strip in XY mode (Strip on; position 0–127 = X
-// and Y together along the diagonal, contact = touch), or for kNudgeSeconds after X or Y changed without a touch (a
-// knob). Released, it fades out to the dry bus over RELEASE (0 = kFadeSeconds; the effect keeps running meanwhile, so a
-// reverb or a delay rings out) — unless HOLD is on: then the last position keeps sounding until HOLD goes off. Engaging
-// is a kFadeSeconds crossfade from the dry bus; DRY / WET (Mix) scales the effect's share on top of the effect's own
-// MIX knob. The effects' options (FILTER TYPE / SLOPE, DELAY SYNC) arrive as XyField::Option. Silent and settled,
-// the effect is disabled (no processing, its tails dropped) and the hook only measures the bus.
+// It sounds while it is played: a finger on the pad (Touch), the touch strip (Strip on, or the strip's USER 2 mode;
+// position 0–127 = X and Y together along the diagonal, contact = touch), or for kNudgeSeconds after X or Y changed
+// without a touch (a knob). Released, it fades out to the dry bus over RELEASE (0 = kFadeSeconds; the effect keeps
+// running meanwhile, so a reverb or a delay rings out) — unless HOLD is on: then the last position keeps sounding
+// until HOLD goes off. Engaging is a kFadeSeconds crossfade from the dry bus; DRY / WET (Mix) scales the effect's
+// share on top of the effect's own MIX knob. The effects' options (FILTER TYPE / SLOPE, DELAY SYNC) arrive as
+// XyField::Option. Silent and settled, the effect is disabled (no processing, its tails dropped) and the hook only
+// measures the bus.
 //
 // XY FX's own effects (LOOPER here; NOISE SWEEP, SWEEP, BEAT REPEAT, GATE, TAPE STOP, ECHO OUT, SPIRAL and PING-PONG in
 // XyOwn.h) run without a library processor; BEAT REPEAT and TAPE STOP read the LOOPER's ring.
@@ -18,8 +19,8 @@
 //
 // Every effect starts from its Master-slot defaults (fx/Knobs.h, read in build()); X and Y override the knobs XParam /
 // YParam name (−1 = the effect's kx / ky, kXyAxisOff = the axis moves nothing). The fields arrive as ControlId::Xy
-// (bridge, block start), the strip stream through onStrip (ControlId::RibbonStrip while Strip is on, instead of the
-// ribbon).
+// (bridge, block start), the strip stream through onStrip (ControlId::RibbonStrip): while Strip is on, instead of the
+// ribbon; in the strip's USER 2 mode, beside the ribbon's own USER 2 set (bridge/EngineBridge.cpp).
 //
 // Real-time: process() and the setters allocate nothing; build() / prepare() run on the message thread.
 #pragma once
@@ -136,7 +137,7 @@ enum class XyField : std::uint8_t
     Mix,    // 0–100 %
     XParam, // −1 = the effect's kx, kXyAxisOff = nothing, else the knob 0–11 (6–11: a pair's second effect)
     YParam, // −1 = the effect's ky, kXyAxisOff = nothing, else the knob 0–11
-    Strip,   // 0 / 1: the touch strip plays XY FX
+    Strip,   // 0 / 1: the touch strip plays XY FX (in every strip mode; USER 2 does so by itself)
     Release, // ms, 0 … kXyReleaseMaxMs: how long the effect rings out after the release (global)
     Option,  // b = effect × 16 + which (0–7: the first effect's descriptor option, 8–15: a pair's second's), value
     Reverse, // 0 / 1: LOOPER plays backwards
@@ -155,7 +156,7 @@ public:
 
     // Audio thread, block start.
     void onField(XyField field, float value, int b = 0) noexcept;
-    void onStrip(int position, bool contact) noexcept; // the strip stream while stripEnabled()
+    void onStrip(int position, bool contact) noexcept; // the strip stream: stripEnabled(), or the strip's USER 2 mode
     bool stripEnabled() const noexcept { return strip_; }
     void setContext(const ::fx::ProcessContext* ctx) noexcept { ctx_ = ctx; }
     void setBlock(const BlockContext* block) noexcept { block_ = block; } // the transport's grid (LOOPER)

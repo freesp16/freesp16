@@ -121,7 +121,7 @@ void apply(const LampFrame&, double nowMs, LampBrightness, hal::Panel&);
 
 // ---- rules ----
 
-enum class LampPadMode : std::uint8_t { Play, Track, Mute, Slice, Scale, Solo }; // Solo: MUTE held
+enum class LampPadMode : std::uint8_t { Play, Track, Mute, Slice, Scale, Solo }; // Solo: MUTE held (own tracks)
 enum class StripMode : std::uint8_t { Pitch, Repeat, User1, User2 };
 
 // UI-156: pad-mode keys white while on; REC red while armed, blinking during the pre-count; PLAY green while running,
@@ -129,7 +129,7 @@ enum class StripMode : std::uint8_t { Pitch, Repeat, User1, User2 };
 struct ModeLamps
 {
     LampPadMode padMode = LampPadMode::Play;
-    double muteHeldSinceMs = -1; // MUTE held (solo): the key blinks fast from then; < 0 = not held
+    double muteHeldSinceMs = -1; // MUTE held (its hold gesture): the key blinks fast from then; < 0 = not held
     bool recArmed = false, recWaiting = false, playing = false, paused = false;
     bool sceneMode = false, patternMode = false, hold = false, afsActive = false, over = false;
     StripMode stripMode = StripMode::Pitch;

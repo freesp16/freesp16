@@ -164,6 +164,8 @@ constexpr RowSpec kPadRows[] = {
     {kValue, "THRESHOLD", "pads.threshold"},
     {kValue, "SENSITIVITY", "pads.sensitivity"},
     {kValue, "MODE SELECT RESPONSE", "pads.modeSelectResponse"},
+    // own: MUTE = a pad under a held MUTE toggles its track's mute; SOLO = its solo
+    {kValue, "HOLD MUTE + PAD", "pads.muteHold"},
     {kValue, "PAD/BUTTON BRIGHTNESS", "lamps.brightness"},
     {kValue, "MUTE LED BRIGHTNESS", "lamps.mutedBrightness"}, // own: how bright a muted pad stays (OFF = dark)
 };

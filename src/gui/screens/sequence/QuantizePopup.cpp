@@ -1,7 +1,8 @@
 // The QUANTIZE popup of a note track (the user's spec): a small menu over the roll — the quantize grid
 // (1/1 … 1/32 and the triplets, 1/16 default), the swing −50…+50 % in both directions, and APPLY, which
 // quantizes the pattern's notes' starts (domain::quantizeNotes, one undo step). The knob strip binds:
-// knob 1 = swing (±5 % a detent), knob 2 = grid; the Selector walks the rows, its push = APPLY.
+// knob 1 = swing (±5 % a detent), knob 2 = grid; the Selector walks the rows, its push = APPLY; BACK leaves the
+// menu without quantizing.
 
 #include "gui/core/Layout.h"
 #include "gui/core/Popup.h"
@@ -126,6 +127,11 @@ public:
                 return apply();
             row_ = focus_;
             grid_ = kGrids[static_cast<std::size_t>(row_)].ticks;
+            return true;
+        }
+        if (e.control == sp16::Control::Back && e.kind == Kind::Press)
+        {
+            closed = true; // the menu is left as it came: nothing is quantized
             return true;
         }
         if (touch::isTouch(e))

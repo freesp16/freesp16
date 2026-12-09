@@ -49,6 +49,9 @@ public:
     virtual int stepEntry() const { return 0; } // SEQUENCE's TRIGGER TYPE: 0 FULL, 1 HALF, 2 PARAM
     // A pad hit for the screen's track tiles (HOME's flash).
     virtual void trackHit(int /*track0*/, double /*nowMs*/, int /*velocity*/) {}
+    // A pad hit that plays a slice of the selected track (SLICE mode; SET SLICE, where the pads are slices in every
+    // mode): the slice editor selects the slice the pad stands for, pad `pad0` of its AREA.
+    virtual void sliceHit(int /*pad0*/, double /*nowMs*/) {}
     virtual bool showing(Destination) const = 0;
     virtual void open(Destination) = 0;
     virtual void back() = 0;

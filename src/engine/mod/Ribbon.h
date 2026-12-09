@@ -1,5 +1,7 @@
 // The touch strip in the engine (RIB-001…007/010, FX-095; ported from v1 engine/ribbon/RibbonEngine): the four
-// modes PITCH → REPEAT → USER1 → USER2, HOLD, the pad rule and the LED mask, on the audio thread, inside the block:
+// modes PITCH → REPEAT → USER1 → USER2, HOLD, the pad rule and the LED mask, on the audio thread, inside the block.
+// USER 2 plays XY FX beside its own set: the bridge hands the strip to both there (bridge/EngineBridge.cpp,
+// ControlId::RibbonStrip).
 //
 //   step 1   setMode / setHold / setItem / setPitchRange / setApplyTo   typed setters (panel, project settings)
 //            onStrip(position, contact), onPadPressure(pad, pressure, pads), onPitchBend(track, value14)

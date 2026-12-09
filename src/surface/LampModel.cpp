@@ -34,7 +34,7 @@ void InputRouter::lamps(LampFrame& f, const LampFeed& feed, double nowMs) const
 {
     (void) nowMs; // the states carry their own times; resolve() reads the clock
     ModeLamps m;
-    m.padMode = lampMode(pads_.mode(), false); // the mode keys show the mode; MUTE held blinks the MUTE key (solo)
+    m.padMode = lampMode(pads_.mode(), false); // the mode keys show the mode; MUTE held blinks the MUTE key
     m.muteHeldSinceMs = pads_.muteHeldSinceMs();
     const auto t = perf_.transport();
     m.recArmed = perf_.recArmed();
@@ -58,9 +58,10 @@ void InputRouter::lamps(LampFrame& f, const LampFeed& feed, double nowMs) const
     const int selected = shell_.selectedTrack();
     const bool anySolo = perf_.anySolo(scene);
     const bool onSelected = pads_.padsShowSelected();
-    const auto mode = pads_.latching() ? LampPadMode::Mute : lampMode(pads_.mode(), pads_.muteHeld());
+    const auto current = pads_.effective(); // SET SLICE: SLICE, whatever the keys say
+    const auto mode = pads_.latching() ? LampPadMode::Mute : lampMode(current, pads_.muteHeld());
     const auto armed = static_cast<std::uint16_t>(perf_.armedToMute() | perf_.armedToUnmute());
-    const auto padMode = onSelected ? pads_.mode() : domain::PadMode::Play;
+    const auto padMode = onSelected ? current : domain::PadMode::Play;
     const int pattern = perf_.currentPattern();
     const auto stepPad = [&](int track) {
         if (! feed.playing || feed.playStep < 0)

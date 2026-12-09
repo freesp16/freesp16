@@ -42,9 +42,11 @@ struct PianoRollModel
     int recFrom = -1;                      // the note being recorded and held: its start tick (−1 none), its pitch
     int recTo = 0;                         // and the tick its rectangle has grown to (the playhead while playing)
     int recNote = 60;                      //
-    // The pitch view (the body owns it across frames): the pitch at the grid's top edge and a row's height.
-    float topNote = 76.0f;  // the pitch of the grid's top edge (B4-ish at the default zoom)
-    float rowH = 11.0f;     // a row's height in lpx (the default view: 22 rows)
+    // The pitch view (the body owns it across frames): the pitch at the grid's top edge and a row's height. The
+    // defaults are v1's view of a roll with nothing to fit (no notes yet).
+    static constexpr float kDefaultTop = 76.0f, kDefaultRowH = 11.0f;
+    float topNote = kDefaultTop; // the pitch of the grid's top edge (B4-ish at the default zoom)
+    float rowH = kDefaultRowH;   // a row's height in lpx (the default view: 22 rows)
     float fitRowH = 8.0f;   // the fitted height (the host computes it from the notes' range)
     int selected = -1;      // index into notes, −1 = none (the selection ring + the bottom row)
     // The panel on the canvas: the roll takes the upper part of the SEQUENCE body (y contentTop … −120, where the

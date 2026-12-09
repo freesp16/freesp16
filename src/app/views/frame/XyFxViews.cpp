@@ -1,14 +1,18 @@
 // XY FX (engine/fx/XyFx.h, gui/screens/xyfx): the xy.* values and the view "xyfx".
 //
-//   xy.effect, xy.mix, xy.hold, xy.xParam, xy.yParam, xy.strip,  preferences (the settings file, text values "xy.*")
+//   xy.effect, xy.mix, xy.hold, xy.xParam, xy.yParam,  preferences (the settings file, text values "xy.*")
 //   xy.release
-//   xy.x, xy.y, xy.touch, xy.reverse                             the pad's position, the finger, LOOPER's REVERSE
-//                                                                (this session)
-//   xy.<effect>[+<second>].<option>                              the effects' options (FILTER TYPE / SLOPE, DELAY
-//                                                                SYNC), preferences, through the view
+//   xy.x, xy.y, xy.touch, xy.reverse                   the pad's position, the finger, LOOPER's REVERSE (this session)
+//   xy.strip                                           the touch strip's USER 2 mode, shown here and set from here:
+//                                                      XY = USER 2 (the strip plays X and Y along its diagonal),
+//                                                      OFF = PITCH. The physical UI owns the mode
+//                                                      (AppContext::stripMode) and the engine follows it itself
+//                                                      (ControlId::RibbonMode): nothing is posted
+//   xy.<effect>[+<second>].<option>                    the effects' options (FILTER TYPE / SLOPE, DELAY SYNC),
+//                                                      preferences, through the view
 //
-// Every change reaches the engine as ControlId::Xy; the whole set again whenever the engine (re)starts (its block
-// counter went back), so a new device starts where the user left off. The view lists the effects with their
+// Every other change reaches the engine as ControlId::Xy; the whole set again whenever the engine (re)starts (its
+// block counter went back), so a new device starts where the user left off. The view lists the effects with their
 // Master-slot knob captions and value texts (fx/Knobs.h).
 #include "app/EngineHost.h"
 #include "core/Limits.h"
@@ -23,6 +27,7 @@
 #include "fx/Knobs.h"
 #include "gui/core/ColumnSpec.h"
 #include "gui/screens/xyfx/XyFxView.h"
+#include "model/RibbonLaw.h"
 
 #include <algorithm>
 #include <array>
@@ -55,10 +60,12 @@ constexpr Key kKeys[] = {
     {"xy.y", XyField::Y, false, 0.5f},          {"xy.touch", XyField::Touch, false, 0.0f},
     {"xy.hold", XyField::Hold, true, 0.0f},     {"xy.mix", XyField::Mix, true, 100.0f},
     {"xy.xParam", XyField::XParam, true, -1.0f}, {"xy.yParam", XyField::YParam, true, -1.0f},
-    {"xy.strip", XyField::Strip, true, 0.0f},    {"xy.release", XyField::Release, true, 10.0f},
+    {"xy.strip", XyField::Strip, false, 0.0f},   {"xy.release", XyField::Release, true, 10.0f},
     {"xy.reverse", XyField::Reverse, false, 0.0f}, // LOOPER's REVERSE (this session)
 };
 constexpr int kKeyCount = static_cast<int>(std::size(kKeys));
+constexpr int kStrip = 8; // kKeys: xy.strip, the touch strip's USER 2 mode
+static_assert(kKeys[kStrip].key == "xy.strip");
 
 int formatPercent(const void*, float v, char* buf, int n) noexcept
 {
@@ -147,13 +154,21 @@ public:
     float get(std::string_view key, std::uint16_t) const override
     {
         const int i = index(key);
-        return i < 0 ? 0.0f : values_[static_cast<std::size_t>(i)];
+        return i < 0 ? 0.0f : (i == kStrip ? (stripOn() ? 1.0f : 0.0f) : values_[static_cast<std::size_t>(i)]);
     }
     void set(std::string_view key, std::uint16_t, float value) override
     {
         const int i = index(key);
         if (i < 0)
             return;
+        if (i == kStrip)
+        {
+            // XY: the strip's USER 2 mode. OFF: PITCH, the MODE key's next after USER 2.
+            if (ctx_.setStripMode)
+                ctx_.setStripMode(value >= 0.5f ? static_cast<int>(model::ribbon::Mode::User2)
+                                                 : static_cast<int>(model::ribbon::Mode::Pitch));
+            return;
+        }
         const float v = specs_[static_cast<std::size_t>(i)].clamp(value);
         values_[static_cast<std::size_t>(i)] = v;
         if (kKeys[i].saved && ctx_.settings != nullptr)
@@ -196,11 +211,18 @@ private:
                 return i;
         return -1;
     }
+    // The touch strip is in its USER 2 mode (AppContext::stripMode), where it plays X and Y along its diagonal; without
+    // the physical UI it never plays XY FX.
+    bool stripOn() const noexcept
+    {
+        return ctx_.stripMode && ctx_.stripMode() == static_cast<int>(model::ribbon::Mode::User2);
+    }
     void post(int i)
     {
-        if (ctx_.engine != nullptr)
-            ctx_.engine->bridge().control(engine::bridge::ControlId::Xy, values_[static_cast<std::size_t>(i)], false,
-                                          static_cast<int>(kKeys[i].field));
+        if (i == kStrip || ctx_.engine == nullptr)
+            return; // the engine follows the touch strip's mode itself: USER 2 plays XY FX
+        ctx_.engine->bridge().control(engine::bridge::ControlId::Xy, values_[static_cast<std::size_t>(i)], false,
+                                      static_cast<int>(kKeys[i].field));
     }
 
     AppContext& ctx_;

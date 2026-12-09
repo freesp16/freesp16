@@ -61,6 +61,12 @@ public:
             st.velocityMs = nowMs;
         }
     }
+    void sliceHit(int pad0, double) override
+    {
+        auto& st = shell_.state();
+        st.slicePad = pad0 & (core::kPads - 1);
+        ++st.slicePadHits;
+    }
     bool showing(Destination d) const override
     {
         const auto id = shell_.current().id;
@@ -194,6 +200,7 @@ void SurfaceHost::readSettings()
     o.stripApplyTo = std::clamp(get("ribbon.applyTo"), 0, 2);
     o.brightness = static_cast<surface::LampBrightness>(std::clamp(get("lamps.brightness"), 0, 3));
     o.mutedPadLevel = surface::mutedPadLevel(get("lamps.mutedBrightness")); // MUTE LED BRIGHTNESS
+    o.holdMuteSolo = get("pads.muteHold") != 0; // HOLD MUTE + PAD: SOLO, else MUTE (the default)
     router_.setOptions(o);
     if (engine_ != nullptr)
         engine_->triggers().setFeel(o.feel); // the fast path's pad curve
@@ -239,11 +246,13 @@ bool SurfaceHost::frame(double nowMs, const engine::UiFeed* feed)
     auto& st = shell_.state();
     st.recArmed = perf_.recArmed();
     using View = gui::UiState::PadMuteView;
-    st.padMuteView = router_.pads().latching()                        ? View::Latch // mute latch: MUTE + TRACK held
-                     : router_.pads().muteHeld()                      ? View::Solo
-                     : perf_.muteArmed()                              ? View::Armed // waiting for the pattern end
-                     : router_.pads().mode() == domain::PadMode::Mute ? View::Mute
-                                                                      : View::None;
+    const auto& pads = router_.pads();
+    const bool muteHeld = pads.muteHeld();
+    st.padMuteView = pads.latching()           ? View::Latch // mute latch: MUTE + TRACK held
+                     : muteHeld                ? (pads.holdMuteSolo() ? View::Solo : View::Mute) // HOLD MUTE + PAD
+                     : perf_.muteArmed()       ? View::Armed // waiting for the pattern end
+                     : pads.mode() == domain::PadMode::Mute ? View::Mute
+                                                            : View::None;
     if (perf_.takeArmCanceled())
         shell_.showToast("ARM CANCELED");
     paintLamps(nowMs, feed);

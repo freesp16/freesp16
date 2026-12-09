@@ -256,6 +256,10 @@ TEST_CASE("EngineHost: the analog filter loop runs while the period hands it FIL
 TEST_CASE("Frame area: the touchStrip view lists the screens that took the touch strip, in the engine's order")
 {
     Rig r;
+    // The physical UI's strip mode (model::ribbon::Mode: 0 PITCH … 3 USER2), which the XY FX's STRIP shows and sets.
+    int stripMode = 0;
+    r.context.stripMode = [&stripMode] { return stripMode; };
+    r.context.setStripMode = [&stripMode](int mode) { stripMode = mode; };
     auto& values = r.router.values();
     const auto owners = [&r] {
         const auto& v = r.view<gui::TouchStripView>(gui::kTouchStripView);
@@ -264,12 +268,20 @@ TEST_CASE("Frame area: the touchStrip view lists the screens that took the touch
     REQUIRE(values.spec("xy.strip") != nullptr);
     REQUIRE(values.spec("xf.strip") != nullptr);
     CHECK(owners().empty()); // the ribbon has it
-    values.set("xy.strip", 0, 1.0f);
+    values.set("xy.strip", 0, 1.0f); // XY: the strip's USER 2 mode
+    CHECK(stripMode == 3);
+    CHECK(values.get("xy.strip", 0) == 1.0f);
     CHECK(owners() == std::vector<std::string_view> {"XY FX"});
     values.set("xf.strip", 0, 1.0f); // XFADER first: it has the strip, XY FX waits
     CHECK(owners() == std::vector<std::string_view> {"XFADER", "XY FX"});
     values.set("xf.enabled", 0, 0.0f); // XFADER OFF: its STRIP takes nothing
     CHECK(owners() == std::vector<std::string_view> {"XY FX"});
-    values.set("xy.strip", 0, 0.0f);
+    stripMode = 2; // the strip's MODE key took it out of USER 2: XY FX is off the strip again
+    CHECK(values.get("xy.strip", 0) == 0.0f);
+    CHECK(owners().empty());
+    values.set("xy.strip", 0, 1.0f);
+    CHECK(owners() == std::vector<std::string_view> {"XY FX"});
+    values.set("xy.strip", 0, 0.0f); // OFF: PITCH, the MODE key's next after USER 2
+    CHECK(stripMode == 0);
     CHECK(owners().empty());
 }

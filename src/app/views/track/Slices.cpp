@@ -61,6 +61,15 @@ struct SlicesPart
         view.starts = {starts.data(), static_cast<std::size_t>(pts.count)};
         view.canAdd = domain::slice::canAdd(s, n);
         view.area = domain::slice::clampArea(s.windowOffset, pts.count > 0 ? pts.count : view.gridCount);
+        // A pad hit selects the slice it stands for (SLICE No. "also set by hitting a pad"): pad n of the AREA is slice
+        // 16·area + n, the one the engine plays for it (engine/voice/SlicePadLocks). The physical UI counts the hits
+        // (gui::UiState; surface::PadModes in SLICE mode, and in SET SLICE in every pad mode).
+        if (const auto* st = sh.ctx.state(); st != nullptr && st->slicePad >= 0)
+        {
+            view.padHits = st->slicePadHits;
+            const int slice = view.area * core::kPads + st->slicePad;
+            view.lastPadSlice = slice < pts.count ? slice : -1;
+        }
         return &view;
     }
 

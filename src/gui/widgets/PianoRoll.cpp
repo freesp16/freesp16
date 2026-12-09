@@ -160,6 +160,9 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
             dl.fill({x0, y + 2.0f, x1 - x0, gh}, theme::withOpacity(m.colour, 0.45f), std::min(3.0f, gh / 2.0f));
         }
     }
+    // The notes end at the grid's edges: what a row half scrolled out leaves below it is covered again (the gap
+    // above the velocity lane); above, by the ruler's background, painted after the keys.
+    dl.fill({g.x, g.y + g.h, g.w, m.kGap}, p.surface1);
 
     // The velocity lane: the onsets as ticks of their velocity (chords step sideways).
     dl.fill(lane, p.surface2);
@@ -179,7 +182,8 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
     }
     dl.fill({g.x, lane.y - 0.5f, g.w, 1}, p.border);
 
-    // The keys' strip: white keys light, black keys dark; every C labelled (or tinted when the rows are coarse).
+    // The keys' strip: white keys light, black keys dark; every C labelled, whatever the rows' height (the fitted
+    // view's rows are fine: an octave is 12 of them apart, the labels never crowd).
     dl.fill(keys, p.surface1);
     for (int n = bottom; n <= static_cast<int>(m.topNote) + 1; ++n)
     {
@@ -193,12 +197,14 @@ void PianoRoll::draw(DrawList& dl, const UiContext& ctx, const PianoRollModel& m
             dl.fill({keys.x, y0, keys.w * 0.6f, y1 - y0}, theme::withOpacity(0xFF15181Du, 0.85f));
         else
             dl.fill({keys.x, y0, keys.w, y1 - y0}, theme::mix(p.text3, 0xFFFFFFFFu, 0.62f));
-        if ((n % 12) == 0 && m.rowH >= 11.0f)
+        if ((n % 12) == 0)
             dl.text(keys.x + keys.w - 9.0f, (y0 + y1) / 2.0f, Align::Right, TextStyleId::Caption, 0xFF15181Du,
                     nameOf(n));
     }
     dl.fill({keys.x + keys.w - 0.5f, keys.y, 1, keys.h}, p.borderStrong);
 
+    // The ruler's background: the rows a pan left half out of the grid's top end under it.
+    dl.fill({in.x, in.y, in.w, m.kRulerH + m.kGap}, p.surface1);
     // The ruler: bar.beat labels at the beats (bars only when a beat is narrower than 52 lpx).
     const float beatW = tickW * 480.0f;
     const int beats = m.lengthSteps * 4;

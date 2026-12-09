@@ -18,7 +18,7 @@ struct SliceView
     std::uint64_t deletable = 0;           // bit k = point k is an added point (DELETE SLICE, UID-341)
     bool canAdd = false;                   // ADD SLICE has room (fewer than 64 slices)
     int area = 0;                          // which 16 slices the pads play (AREA, clamped to the slices)
-    int lastPadSlice = -1;                 // the slice a pad hit last played (SLICE mode), −1 none
-    double lastHitMs = 0;                  // when (a change selects that slice)
+    int lastPadSlice = -1;                 // the slice the last pad hit stands for (its AREA's pad n: 16·area + n)
+    std::uint64_t padHits = 0;             // counts the pad hits: a change selects that slice (−1: the pad has none)
 };
 } // namespace gui::screens

@@ -511,8 +511,9 @@ void registerMixerAndTransport(UiRouter& r, const std::shared_ptr<FrameState>& s
 
 namespace
 {
-// The screens that take the touch strip from the ribbon while their STRIP is on, in the engine's order
-// (EngineBridge, ControlId::RibbonStrip): the first one on has it. `also`: a second switch it needs (XFADER ON).
+// The screens that take the touch strip from the ribbon while their STRIP is on (XY FX's is the strip's USER 2 mode,
+// where the ribbon keeps its own USER 2 set beside it), in the engine's order (EngineBridge, ControlId::RibbonStrip):
+// the first one on has it. `also`: a second switch it needs (XFADER ON).
 struct StripTaker
 {
     std::string_view label, key, also;

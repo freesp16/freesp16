@@ -67,7 +67,15 @@ Performer::~Performer() = default;
 
 void Performer::nextStripMode() noexcept
 {
-    stripMode_ = static_cast<int>(model::ribbon::nextMode(static_cast<model::ribbon::Mode>(stripMode_))); // RIB-001
+    setStripMode(static_cast<int>(model::ribbon::nextMode(static_cast<model::ribbon::Mode>(stripMode_)))); // RIB-001
+}
+
+void Performer::setStripMode(int mode) noexcept
+{
+    const int m = std::clamp(mode, 0, static_cast<int>(model::ribbon::Mode::User2));
+    if (m == stripMode_)
+        return;
+    stripMode_ = m;
     stripHold_ = false; // RIB-005: a MODE change cancels HOLD (the engine's ribbon does the same)
     stripLatched_ = -1;
     if (bridge_ != nullptr)
@@ -744,8 +752,7 @@ bool Performer::writeNoteAt(int scene, int pattern, int track, int step0, int pa
             return false;
         return stepNote(bus_, at, step0, note, std::clamp(velocity, 1, 127));
     }
-    setStepTrigger(at.scene, at.pattern, at.track, step0, true, static_cast<std::uint8_t>(std::clamp(velocity, 1, 127)));
-    return true;
+    return setStepTrigger(at.scene, at.pattern, at.track, step0, true); // a FULL trigger
 }
 
 int Performer::scalePadPitch(int scene, int track, int pad) const noexcept

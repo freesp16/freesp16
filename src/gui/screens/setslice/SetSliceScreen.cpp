@@ -7,7 +7,8 @@
 //   body     the selected track's waveform with a line per slice start (current `accent`), numbered boxes above and
 //            below for the AREA's 16 slices; overview strip with a tick per slice; zoom gauge. The rotary zooms about
 //            the current slice (SHIFT: vertical); a tap on the editor selects the slice under it; a tap on the
-//            overview moves the window; a pad hit in SLICE mode selects its slice (SliceView::lastPadSlice).
+//            overview moves the window; a pad hit selects the slice it stands for — its AREA's pad n is slice n
+//            (SliceView::lastPadSlice; in this screen the pads are slices in every pad mode, surface::PadModes).
 //   strip    SLICE No. (1–N) · POSITION (moves the current slice's start, ‹ ›: coarse = frames / 128 per detent, SHIFT
 //            = 1 frame) · START · END (read-only frames, time sub-readout) · AREA (which 16 slices the pads play, ‹ ›).
 //            These are the screen's own columns (v1's UI-only slice.* view values), not parameters.
@@ -96,7 +97,7 @@ public:
             return false;
         const auto* sl = host_->viewAs<SliceView>("slices");
         return host_->feeds().position(host_->state().selectedTrack) >= 0 ||
-               (sl != nullptr && sl->lastHitMs != seenHit_);
+               (sl != nullptr && padHitSince(*sl));
     }
 
     bool handle(const hal::ControlEvent& e, UiContext&) override
@@ -285,6 +286,18 @@ public:
     }
 
 private:
+    // A pad hit since the last look selects its slice (SLICE No. "also set by hitting a pad"); one from before this
+    // screen opened does not. padHitSince tells (dirty), takePadHit takes it (view).
+    bool padHitSince(const SliceView& sl) const noexcept { return looked_ && sl.padHits != seenHits_; }
+    void takePadHit(const SliceView& sl) const noexcept
+    {
+        const bool fresh = looked_ && sl.padHits != seenHits_;
+        looked_ = true;
+        seenHits_ = sl.padHits;
+        if (fresh && sl.lastPadSlice >= 0)
+            selected_ = sl.lastPadSlice;
+    }
+
     struct View
     {
         int track = 0; // 0-based
@@ -320,13 +333,7 @@ private:
             v.deletable = sl->deletable;
             v.canAdd = sl->canAdd;
             v.area = sl->area;
-            // A pad hit in SLICE mode selects its slice (SLICE No. "also set by hitting a pad").
-            if (sl->lastHitMs != seenHit_)
-            {
-                if (sl->lastPadSlice >= 0)
-                    selected_ = sl->lastPadSlice;
-                seenHit_ = sl->lastHitMs;
-            }
+            takePadHit(*sl); // a pad hit while this screen is open selects the slice it stands for
         }
         const int count = static_cast<int>(v.starts.size());
         if (selectNext_ && count > lastCount_ && lastCount_ > 0) // ADD SLICE: the new point starts the next slice
@@ -397,7 +404,8 @@ private:
     double zoomX_ = 1, zoomY_ = 1, centre_ = 0.5;
     mutable int selected_ = 0, lastCount_ = 0;
     mutable bool selectNext_ = false;
-    mutable double seenHit_ = 0;
+    mutable bool looked_ = false; // the view's pad hits were looked at once
+    mutable std::uint64_t seenHits_ = 0;
     mutable bool focusSet_ = false;
     mutable std::array<std::int64_t, kMaxSlices + 1> points_ {};
     mutable std::array<std::array<char, 24>, 4> text_ {};

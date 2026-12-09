@@ -123,7 +123,7 @@ void modeLamps(const ModeLamps& m, LampFrame& f) noexcept
 {
     for (int i = 0; i < 4; ++i)
         f[kModeKeys[i]] = lit(static_cast<int>(m.padMode) == i + 1, lampcolour::white);
-    if (m.muteHeldSinceMs >= 0) // MUTE held: solo, the key blinks fast
+    if (m.muteHeldSinceMs >= 0) // MUTE held (SOLO, or MUTE: HOLD MUTE + PAD): the key blinks fast
         f[sp16::Control::PadModeMute] = {LampMode::BlinkFast, lampcolour::white, m.muteHeldSinceMs};
     // REC / STOP / PLAY always glow dim; bright when active (the stock's transport lamps): REC armed (blinking
     // while the pre-count waits), PLAY running (blinking while paused), STOP while stopped.

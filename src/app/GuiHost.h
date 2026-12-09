@@ -4,8 +4,9 @@
 // shell); the touch screen (the desktop pointer) goes to the shell.
 //
 // The canvas (1280 × 768 lpx) is drawn at a scale an offline atlas exists for (1.0, else 0.625 = the unit's panel) into
-// an offscreen buffer and copied centred into the window; frames in which nothing changed are not drawn (idle CPU).
-// UI thread only.
+// an offscreen buffer and copied centred into the window: a frame's damage only, which the window presents as such
+// (in full when the buffer was just made, or the screen saver ended); frames in which nothing changed are not built
+// (idle CPU). UI thread only.
 #pragma once
 
 #include "app/ModelParamSource.h"

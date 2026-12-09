@@ -17,26 +17,40 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <span>
 
 namespace app
 {
 // The renderer's pixels: an offscreen canvas-sized buffer (persistent, so damage tracking holds), copied centred into
-// the surface's back buffer at present.
+// the surface's back buffer at present: a full frame in full (the letterbox with it), a partial one only in its
+// damaged rects, which are the surface's damage too (the unit converts and pans those only) — into the buffer the
+// previous present filled; another one takes the frame in full.
 class GuiHost::Presenter final : public gui::PixelPresenter
 {
 public:
-    Presenter(int w, int h) : w_(w), h_(h), px_(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0u) {}
+    Presenter(int w, int h) : w_(w), h_(h), px_(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0u)
+    {
+        damage_.reserve(64); // the usual frame: no allocation in the GUI's present
+    }
     int width() const noexcept override { return w_; }
     int height() const noexcept override { return h_; }
     std::uint32_t* pixels() noexcept override { return px_.data(); }
     int stridePixels() const noexcept override { return w_; }
-    bool present() override { return blit(); }
+    bool present() override { return blit(nullptr); }
+    // Only `rects` (surface pixels) changed since the previous present: those go across, as the surface's damage.
+    bool presentRects(std::span<const gui::IRect> rects) override { return blit(&rects); }
     std::string describe() const override { return "offscreen canvas → surface"; }
     void setSurface(hal::RenderSurface* s) noexcept { surface_ = s; }
     const std::vector<std::uint32_t>& canvas() const noexcept { return px_; }
 
 private:
-    bool blit()
+    static std::uint32_t* rowOf(hal::FrameBuffer& fb, int y) noexcept
+    {
+        return static_cast<std::uint32_t*>(static_cast<void*>(static_cast<std::uint8_t*>(fb.pixels) +
+                                                              static_cast<std::ptrdiff_t>(y) * fb.strideBytes));
+    }
+    // `rects` null: the whole back buffer, the canvas centred and the letterbox in the canvas's background.
+    bool blit(const std::span<const gui::IRect>* rects)
     {
         if (surface_ == nullptr)
             return false;
@@ -45,11 +59,40 @@ private:
             return false;
         const int W = fb->size.width, H = fb->size.height;
         const int ox = (W - w_) / 2, oy = (H - h_) / 2;
+        // The back buffer may be another one than at the previous present (a surface with pages that change at every
+        // present, as the KMS and Wayland ones do): that one shows an older frame, so this frame goes across in full,
+        // the letterbox with it. The same buffer again holds the previous frame, as the offscreen canvas does.
+        const bool sameBuffer = fb->pixels == drawnInto_;
+        drawnInto_ = fb->pixels;
+        if (rects != nullptr && sameBuffer)
+        {
+            // The canvas is where the last full present put it (the letterbox is its background still).
+            damage_.clear();
+            for (const auto& r : *rects)
+            {
+                const int x0 = std::clamp(r.x0, 0, w_), x1 = std::clamp(r.x1, 0, w_);
+                const int y0 = std::clamp(r.y0, 0, h_), y1 = std::clamp(r.y1, 0, h_);
+                for (int y = y0; y < y1; ++y)
+                    std::memcpy(rowOf(*fb, y + oy) + ox + x0,
+                                px_.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(w_) + x0,
+                                sizeof(std::uint32_t) * static_cast<std::size_t>(x1 - x0));
+                if (x1 > x0 && y1 > y0)
+                {
+                    hal::Rect shown; // (not an aggregate: field by field)
+                    shown.x = x0 + ox;
+                    shown.y = y0 + oy;
+                    shown.width = x1 - x0;
+                    shown.height = y1 - y0;
+                    damage_.push_back(shown);
+                }
+            }
+            surface_->present(damage_);
+            return true;
+        }
         const std::uint32_t bg = px_.empty() ? 0u : px_[0]; // the canvas background fills the letterbox
         for (int y = 0; y < H; ++y)
         {
-            auto* row = static_cast<std::uint32_t*>(
-                static_cast<void*>(static_cast<std::uint8_t*>(fb->pixels) + static_cast<std::ptrdiff_t>(y) * fb->strideBytes));
+            auto* row = rowOf(*fb, y);
             const int sy = y - oy;
             if (sy < 0 || sy >= h_)
             {
@@ -69,6 +112,8 @@ private:
     int w_, h_;
     std::vector<std::uint32_t> px_;
     hal::RenderSurface* surface_ = nullptr;
+    std::vector<hal::Rect> damage_; // this frame's rects as the surface takes them
+    const void* drawnInto_ = nullptr; // the back buffer the previous present filled
 };
 
 GuiHost::GuiHost(edit::CommandBus& bus, EngineHost* engine, std::string atlasDir, std::filesystem::path settingsFile,
@@ -107,6 +152,9 @@ GuiHost::GuiHost(edit::CommandBus& bus, EngineHost* engine, std::string atlasDir
     shell_ = std::make_unique<gui::Shell>(std::move(cfg));
     context_.host = shell_.get();
     surface_ = std::make_unique<SurfaceHost>(*shell_, bus, engine, context_.settings, context_.platform);
+    // The touch strip's mode is the physical UI's (its Performer); the screens that set it go through these.
+    context_.stripMode = [this] { return surface_->performer().stripMode(); };
+    context_.setStripMode = [this](int mode) { surface_->performer().setStripMode(mode); };
     registerAreas(router_, context_);
 }
 
@@ -206,7 +254,8 @@ bool GuiHost::ensureRenderer(hal::RenderSurface& surface, std::string& error)
         error = "no software renderer";
         return false;
     }
-    renderer_->setDamageTracking(false); // the window copy is full anyway; skipping idle frames saves the CPU
+    // Damage tracking on (the device's soft path): a frame rasterises, copies and presents only what changed in it;
+    // the first frame after it opens or the screen saver ends is drawn in full (frame() invalidates).
     DECK_LOG_INFO("gui", "canvas %d x %d (atlas %.3f) in a %d x %d surface", canvasW_, canvasH_,
                  static_cast<double>(scale), surfaceSize_.width, surfaceSize_.height);
     return true;
@@ -236,6 +285,7 @@ bool GuiHost::frame(hal::RenderSurface& surface, double nowMs)
         return false;
     const bool unblank = ! blank && blanked_;
     const bool moving = live && feed.playing;
+    // A frame the shell has nothing new for is not built (the renderer would find nothing damaged in it either).
     if (! blank && ! unblank && ! shell_->dirty(nowMs) && ! moving && ! input && drawn_ > 0)
         return false;
     std::string error;
@@ -252,7 +302,7 @@ bool GuiHost::frame(hal::RenderSurface& surface, double nowMs)
     else
         shell_->frame(dl_, nowMs);
     if (unblank)
-        renderer_->invalidate();
+        renderer_->invalidate(); // the screen showed the saver's frame: the next is drawn in full
     blanked_ = blank;
     if (presenter_ != nullptr)
         presenter_->setSurface(&surface);

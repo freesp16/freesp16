@@ -49,6 +49,7 @@ struct SurfaceOptions
     // MUTE LED BRIGHTNESS: a muted pad's lamp level (surface::mutedPadLevel), 0 = off.
     std::uint8_t mutedPadLevel = 0;
     bool accelerate = true; // knob acceleration on the hardware panel's encoders
+    bool holdMuteSolo = false; // HOLD MUTE + PAD: true = SOLO while MUTE is held, false (the default) = MUTE
     int stripApplyTo = 0;   // STRIP ACTS ON (model::ribbon::ApplyTo: HELD PADS, SELECTED TRACK, ALL TRACKS)
 };
 

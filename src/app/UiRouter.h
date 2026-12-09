@@ -73,6 +73,10 @@ struct AppContext
     std::string fxPresetsFolder;           // the built-in effects' user presets (<shared>/Presets/FX; "" = none)
     hal::AnalogLoop* analogLoop = nullptr; // the unit's analog filter board (null: a computer, tests)
     gui::ScreenHost* host = nullptr;
+    // The touch strip's mode (model/RibbonLaw.h: 0 PITCH, 1 REPEAT, 2 USER1, 3 USER2 — USER 2 plays XY FX), for the
+    // screens that show or set it (XY FX's TOUCH STRIP). The physical UI owns it (app/SurfaceHost); empty without it.
+    std::function<int()> stripMode;
+    std::function<void(int)> setStripMode;
     // Why the open project may not be replaced now (OPEN, CREATE NEW): a live take not saved or unloaded, a take still
     // being recorded (the sampling session sets it). "" or null: it may.
     std::function<std::string()> projectChangeBlocked;

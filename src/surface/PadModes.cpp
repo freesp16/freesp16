@@ -36,9 +36,21 @@ void PadModes::setModeHoldMs(double ms) noexcept
     heldMode_ = PadMode::Play;
 }
 
+domain::PadMode PadModes::effective() const noexcept
+{
+    if (muteDown_ || latching_)
+        return PadMode::Mute;
+    // SET SLICE: the pads are the selected track's slices, whatever the mode keys say — the slice a pad plays is
+    // the one the editor selects (in PLAY the pad would select a track instead). The keys keep their mode for after.
+    if (mode_ != PadMode::Slice && shell_.showing(Destination::SetSlice) && ! selectedIsNoteTrack())
+        return PadMode::Slice;
+    return mode_;
+}
+
 void PadModes::post()
 {
-    perf_.setPadMode(muteDown_ || latching_ ? PadMode::Mute : mode_);
+    posted_ = effective();
+    perf_.setPadMode(posted_);
 }
 
 bool PadModes::selectedIsNoteTrack() const noexcept
@@ -55,7 +67,12 @@ void PadModes::sync()
             mode_ = PadMode::Play;
         if (modeBeforeMute_ == PadMode::Slice)
             modeBeforeMute_ = PadMode::Play;
-        post();
+    }
+    // A key changed the mode, the SET SLICE screen opened or closed, a note track was selected: the engine follows.
+    if (const auto m = effective(); m != posted_)
+    {
+        posted_ = m;
+        perf_.setPadMode(m);
     }
     const int s = shell_.selectedTrack();
     if (s == postedSelection_)
@@ -118,7 +135,7 @@ void PadModes::onMuteKey(bool pressed, double nowMs)
         if (muteDown_)
             return; // a repeated press without its release
         muteDown_ = true;
-        soloUsed_ = false;
+        holdUsed_ = false; // a pad under the key makes the release undo the press's mode change
         muteDownMs_ = nowMs;
         modeBeforeMute_ = mode_;
         if (holdMs_ > 0)
@@ -138,8 +155,8 @@ void PadModes::onMuteKey(bool pressed, double nowMs)
         endLatch(nowMs);
     if (heldMode_ == PadMode::Mute)
         heldMode_ = PadMode::Play;
-    if (soloUsed_)
-        mode_ = modeBeforeMute_; // a solo gesture, not a mode change
+    if (holdUsed_)
+        mode_ = modeBeforeMute_; // a hold gesture, not a mode change
     post();
 }
 
@@ -161,7 +178,7 @@ void PadModes::onTrackKeyWhileMute(bool pressed, double nowMs)
     if (latching_)
         return; // TRACK again within the same gesture (MUTE still held)
     latching_ = true;
-    soloUsed_ = true;          // the MUTE release restores the mode the press found
+    holdUsed_ = true;          // the MUTE release restores the mode the press found
     heldMode_ = PadMode::Play; // OVER 1sec: the held MUTE key no longer switches the mode
     latchPick_ = static_cast<std::uint16_t>(perf_.armedToMute() | perf_.armedToUnmute()); // edit what is armed
     latchSinceMs_ = nowMs;
@@ -219,10 +236,10 @@ void PadModes::pad(int pad, int velocity, bool pressed, double nowMs)
     }
     if (muteDown_)
     {
-        solo(pad, nowMs);
+        muteHeldPad(pad);
         return;
     }
-    switch (mode_)
+    switch (effective())
     {
     case PadMode::Play:
     case PadMode::Track:
@@ -234,24 +251,27 @@ void PadModes::pad(int pad, int velocity, bool pressed, double nowMs)
     case PadMode::Slice:
         if (perf_.padPress(pad, velocity) > 0)
             hit(shell_.selectedTrack(), pad, nowMs, velocity);
+        shell_.sliceHit(pad, nowMs); // the SET SLICE screen selects the slice this pad stands for
         break;
     case PadMode::Scale:
         if (const int step = shell_.heldStep(); step > 0) // a held step key: the pad's note lands on that step
-            perf_.writeNoteAt(perf_.currentScene(), perf_.currentPattern(), shell_.selectedTrack() - 1, step - 1,
-                              pad, velocity);
+            perf_.writeNoteAt(perf_.currentScene(), perf_.currentPattern(), shell_.selectedTrack(), step - 1, pad,
+                              velocity);
         if (perf_.padPress(pad, velocity) > 0)
             hit(shell_.selectedTrack(), pad, nowMs, velocity);
         break;
     }
 }
 
-void PadModes::solo(int pad, double nowMs)
+void PadModes::muteHeldPad(int pad)
 {
-    (void) nowMs;
-    soloUsed_ = true;
+    holdUsed_ = true;
     if (heldMode_ == PadMode::Mute)
         heldMode_ = PadMode::Play; // OVER 1sec: the held key no longer switches the mode
-    perf_.toggleSolo(perf_.currentScene(), pad);
+    if (holdMuteSolo_)
+        perf_.toggleSolo(perf_.currentScene(), pad);
+    else
+        perf_.toggleMute(perf_.currentScene(), pad); // the MIXER's track.mute, as the MUTE mode's pad
 }
 
 void PadModes::muteOthers(int pad, double nowMs)
@@ -259,7 +279,7 @@ void PadModes::muteOthers(int pad, double nowMs)
     (void) nowMs;
     if (muteDown_)
     {
-        soloUsed_ = true;
+        holdUsed_ = true;
         if (heldMode_ == PadMode::Mute)
             heldMode_ = PadMode::Play;
     }

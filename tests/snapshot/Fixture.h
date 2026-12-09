@@ -18,7 +18,8 @@
 namespace snapshot
 {
 // Values by (key, scope); unset values read the catalogue default, or for the UTILITY settings (keys outside the
-// catalogue, gui/screens/utility/SettingsColumns.h) the setting's default.
+// catalogue, gui/screens/utility/SettingsColumns.h) the setting's default. PLAYBACK's GRID SNAP ("playback.gridSnap",
+// the app's own per scene and track value, app/views/track/TrackMisc.cpp) reads OFF until it is set.
 class TableSource final : public gui::ParamSource
 {
 public:
@@ -26,6 +27,8 @@ public:
     {
         if (const auto* c = gui::columns::find(key))
             return c;
+        if (key == "playback.gridSnap")
+            return &gridSnap();
         const auto* s = gui::screens::utility::findSetting(key); // the UTILITY settings (not catalogue parameters)
         return s != nullptr ? &s->column : nullptr;
     }
@@ -36,7 +39,7 @@ public:
         {
             const auto* s = gui::screens::utility::findSetting(key);
             if (s == nullptr)
-                return 0;
+                return key == "playback.gridSnap" ? stored(key, scope) : 0;
             if (const auto it = values_.find({std::string(key), scope}); it != values_.end())
                 return it->second;
             return s->defaultAt(scope);
@@ -53,9 +56,36 @@ public:
             values_[{std::string(key), scopeOf(*p, scope)}] = static_cast<float>(p->clamp(static_cast<double>(v)));
         else if (const auto* s = gui::screens::utility::findSetting(key))
             values_[{std::string(key), scope}] = s->column.clamp(v);
+        else if (key == "playback.gridSnap")
+            values_[{std::string(key), scope}] = gridSnap().clamp(v);
+    }
+    // The step locks by (key, scope, step): none until one is set.
+    bool lockOf(std::string_view key, std::uint16_t scope, int step, float& value) const override
+    {
+        const auto it = locks_.find({{std::string(key), scope}, step});
+        if (it == locks_.end())
+            return false;
+        value = it->second;
+        return true;
+    }
+    void setLock(std::string_view key, std::uint16_t scope, int step, float value) override
+    {
+        const auto* c = spec(key);
+        locks_[{{std::string(key), scope}, step}] = c != nullptr ? c->clamp(value) : value;
     }
 
 private:
+    static const gui::ColumnSpec& gridSnap() noexcept
+    {
+        static const gui::ColumnSpec column {"GRID SNAP", gui::ColumnSpec::Kind::Bool};
+        return column;
+    }
+    float stored(std::string_view key, std::uint16_t scope) const
+    {
+        const auto it = values_.find({std::string(key), scope});
+        return it == values_.end() ? 0.0f : it->second;
+    }
+
     static std::uint16_t scopeOf(const params::ParamSpec& p, std::uint16_t scope) noexcept
     {
         switch (p.scope)
@@ -69,6 +99,7 @@ private:
         }
     }
     std::map<std::pair<std::string, std::uint16_t>, float> values_;
+    std::map<std::pair<std::pair<std::string, std::uint16_t>, int>, float> locks_;
 };
 
 inline void homeTracks(gui::UiState& s)

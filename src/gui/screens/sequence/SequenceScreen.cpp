@@ -10,9 +10,13 @@
 //     offsets relative to each target, counts and speeds stepped from the first); with no target the shell edits the
 //     track values, which apply to every unlocked step.
 //   - SHIFT (column 4, relative) rotates the track's triggers inside SHIFT AREA (BAR = the shown bar, ALL = the
-//     pattern) one step per detent (SEQ-036): command `seq.shift`.
+//     pattern) one step per detent (SEQ-036): command `seq.shift`. A note track has no SHIFT AREA (its column is
+//     LENGTH): with no note selected the knob shifts every note of the pattern, with one — that note moves in time.
 //   - CLEAR TRIGGERS asks first (the domain's destructive message, command `seq.confirmClear`); QUANTIZE zeroes the
 //     targets' offsets (all steps of the bar when none) without asking, with a toast (UID-758).
+//   - A note track: the piano roll is the screen. Its pitch view is fitted (every note in view) until a drag pans it
+//     or the keys' strip zooms it; from then on it is the user's, free over the whole range of the pitches, until the
+//     scene or the track changes.
 // The pattern's cells and the playing step come from the "sequence" view (SequenceView.h); commands in Commands.md.
 // seq.shift has no catalogue row (v1 kept it as a parameter): a screen-local column.
 #include "gui/screens/sequence/SequenceView.h"
@@ -69,6 +73,7 @@ constexpr std::string_view kColumnIds[3] = {"seq.offset", "seq.retriggerCount", 
 constexpr int kTargetColumns = 3, kColShift = 3, kBarsMax = core::kStepsPerPattern / kStepsPerBar;
 constexpr double kLongPressMs = 500;
 constexpr std::uint16_t kBarMask = 0xFFFFu; // lint-ok: one bar's step bits
+constexpr float kZoomPerLpx = 0.008f; // the roll's zoom: a drag of 87 lpx on the keys doubles a row's height
 
 int formatShift(const void*, float, char* buf, int n) noexcept // a relative control: each detent rotates one step
 {
@@ -189,13 +194,14 @@ public:
             // steps out to the neighbouring element.
             if (! rollNotes_)
             {
+                const bool any = ! view().notes.empty(); // an empty roll is not stepped into: nothing to select there
                 focus_ += e.value;
-                if (focus_ > 3)
+                if (focus_ > 3 && any)
                 {
                     rollNotes_ = true; // into the notes from QUANTIZE: the first one
                     selectNote(0);
                 }
-                else if (focus_ < 0)
+                else if (focus_ < 0 && any)
                 {
                     rollNotes_ = true; // into the notes from TRIGGER TYPE: the last one
                     selectNote(static_cast<int>(view().notes.size()) - 1);
@@ -237,11 +243,26 @@ public:
         {
             if (rollNotes_)
             {
-                // The push deletes the selected note (the roll's own affordance; undoable like every note edit).
+                // The push deletes the selected note (the roll's own affordance; undoable like every note edit). The
+                // selector goes on to the next note, else to the one before it; with the last note gone, out of the
+                // roll to TRIGGER TYPE (the element after the notes). The neighbour is read first: in the application
+                // the view follows the model as soon as the command has run.
                 const int sel = selectedIndex();
-                if (sel >= 0)
-                    host_->command({"seq.noteRemove", host_->state().selectedTrack - 1, sel});
-                selValid_ = false; // gone: the walk restarts from the roll's first note
+                if (sel < 0)
+                    return true;
+                const auto& notes = view().notes;
+                const int count = static_cast<int>(notes.size());
+                const int next = sel + 1 < count ? sel + 1 : sel > 0 ? sel - 1 : -1;
+                const RollNote neighbour = next >= 0 ? notes[static_cast<std::size_t>(next)] : RollNote {};
+                host_->command({"seq.noteRemove", host_->state().selectedTrack - 1, sel});
+                if (next >= 0)
+                    selectIdentity(neighbour.note, neighbour.start);
+                else
+                {
+                    rollNotes_ = false;
+                    selValid_ = false;
+                    focus_ = 0;
+                }
                 return true;
             }
             activate(focus_, -1);
@@ -249,11 +270,19 @@ public:
         }
         if (touch::isTouch(e))
         {
-            if (view().noteTrack && e.value == touch::kDrag)
+            // A press begins a touch: a gesture that lost its release (a popup took it) is over. A roll gesture in
+            // flight takes its drag and its release wherever the finger is.
+            if (view().noteTrack && e.value == touch::kDown)
+                rollZoom_ = rollPanning_ = false;
+            if (view().noteTrack && (rollZoom_ || rollPanning_))
             {
-                const float y = touch::y(e);
-                if (rollZoom_ || rollPanning_ || (y >= kRollPanel.y && y < kRollPanel.y + kRollPanel.h))
-                    return rollMove(touch::x(e), y, ctx); // a drag that began in the roll
+                if (e.value == touch::kDrag)
+                    return rollMove(touch::y(e));
+                if (e.value == touch::kUp)
+                {
+                    rollZoom_ = rollPanning_ = false;
+                    return true;
+                }
             }
             return touchAt(e, ctx);
         }
@@ -410,8 +439,9 @@ public:
                     host_->command({"seq.transposeNotes", track, detents, 0});
                     return true;
                 }
-                const bool all = std::lround(trackParam(*host_, "seq.shiftArea", track + 1, 1)) != 0;
-                host_->command({"seq.shift", track, all ? -1 : bar() - 1, detents});
+                // The roll has no SHIFT AREA (its column is LENGTH) and shows the whole pattern, not a bar: the knob
+                // shifts the notes of every bar (a selected note's SHIFT moved that one note above).
+                host_->command({"seq.shift", track, -1, detents});
                 return true;
             }
             return false; // a note track's other columns have no track value of their own
@@ -506,14 +536,30 @@ private:
             low = std::min(low, static_cast<int>(n.note));
             high = std::max(high, static_cast<int>(n.note));
         }
-        if (low > high)
-            low = 48, high = 84; // nothing yet: C3–B5's neighbourhood
+        const bool empty = low > high; // nothing yet: the roll's own default view, there is no range to fit
+        if (empty)
+            low = 48, high = 84; // C3–B5's neighbourhood
         high = std::min(127, std::max(high + 2, low + 23)); // at least two octaves, two notes of margin
         low = std::max(0, low - 2);
-        r.fitRowH = roll_.gridRect().h / static_cast<float>(high - low + 1);
+        r.fitRowH = empty ? PianoRollModel::kDefaultRowH : roll_.gridRect().h / static_cast<float>(high - low + 1);
+        // The screen's first frame shows the roll as it is fitted. Until it the model has its default rows (never 0:
+        // a touch handled before that frame divides by them), and the view is not the user's, whatever such a touch
+        // did. Every later frame keeps the rows the user zoomed to, never below the fit nor above the zoom-in limit.
+        if (! rollSized_)
+            r.rowH = r.fitRowH, rollUserView_ = false;
         r.rowH = std::clamp(r.rowH, r.fitRowH, PianoRollModel::kMaxRowH);
-        r.topNote = std::clamp(r.topNote, r.rowH == r.fitRowH ? static_cast<float>(high) : r.topNote,
-                               127.0f); // fitted: top = the range's top
+        rollSized_ = true;
+        // Another scene or track: the view is fitted again (the zoom stays).
+        if (rollViewScene_ != st.scene || rollViewTrack_ != st.selectedTrack)
+            rollUserView_ = false;
+        rollViewScene_ = st.scene;
+        rollViewTrack_ = st.selectedTrack;
+        // Fitted: the range's top row is the grid's top row, every note in view. The user's view stays where the pan
+        // or the zoom left it, always over the pitches: at the lowest C0 is the bottom row, at the highest 127 (G10)
+        // the top row.
+        if (! rollUserView_)
+            r.topNote = empty ? PianoRollModel::kDefaultTop : static_cast<float>(high);
+        r.topNote = std::clamp(r.topNote, roll_.gridRect().h / r.rowH - 1.0f, 127.0f);
         rollSelected_ = selectedIndex(); // the identity (pitch + start) resolved against the current notes
         r.selected = rollSelected_;
         r.playFraction = -1.0f;
@@ -540,6 +586,8 @@ private:
     //   the keys' strip      press + drag up/down zooms the pitches about the finger
     //   the velocity lane    opens the MOTION tab (the velocity graph)
     //   the selector         walks the elements and, among the notes, cycles them (never the touch)
+    // The pan and the zoom are the user's view from their first lpx of travel (rollUserView_), kept across frames.
+    // A zoom is measured from the press, not from the last event: the finger's whole travel counts, event by event.
     bool rollTouch(const hal::ControlEvent& e, UiContext&)
     {
         const float x = touch::x(e), y = touch::y(e);
@@ -552,42 +600,50 @@ private:
         }
         if (e.value != touch::kDown)
             return false;
-        touchX_ = x, touchY_ = y;
         if (y >= lane.y) // the velocity lane: open the motion tab (the velocity graph)
         {
-            (void) x;
             if (host_->open("track.motion"))
                 host_->setBackTarget("track.sequence"); // BACK returns to the roll, not to the track menu
             return true;
         }
-        if (y >= keys.y && x < keys.x + keys.w) // the keys' strip: press + drag up/down zooms
+        if (y >= keys.y && x < keys.x + keys.w) // the keys' strip: press + drag up/down zooms, about the finger
         {
             rollZoom_ = true;
             zoomRowH_ = roll_.rowH;
+            zoomY_ = y;
+            zoomAnchor_ = roll_.topNote - (y - roll_.gridRect().y) / roll_.rowH; // the pitch under the finger
             return true;
         }
         rollPanning_ = true; // the note field: the drag pans, whatever it lands on
+        touchY_ = y;
         return true;
     }
 
-    bool rollMove(float x, float y, UiContext& ctx)
+    // The lowest pitch the view can have at its top edge: C0 as its bottom row.
+    float lowestTop() const noexcept { return roll_.gridRect().h / roll_.rowH - 1.0f; }
+
+    bool rollMove(float y)
     {
+        const auto g = roll_.gridRect();
         if (rollZoom_)
         {
-            const float dy = y - touchY_;
-            rollZoomed_ = true;
-            roll_.rowH = std::clamp(zoomRowH_ * std::exp(-dy * 0.008f), roll_.fitRowH, PianoRollModel::kMaxRowH);
-            touchY_ = y;
+            // Dragged up: the rows grow. The pitch that was under the finger stays under it.
+            roll_.rowH = std::clamp(zoomRowH_ * std::exp(-(y - zoomY_) * kZoomPerLpx), roll_.fitRowH,
+                                    PianoRollModel::kMaxRowH);
+            roll_.topNote = std::clamp(zoomAnchor_ + (y - g.y) / roll_.rowH, lowestTop(), 127.0f);
+            if (roll_.rowH > roll_.fitRowH)
+                rollUserView_ = true;
+            else if (y > zoomY_)
+                rollUserView_ = false; // zoomed out as far as it goes: the notes' range again
             return true;
         }
-        (void) x;
-        (void) ctx;
         if (! rollPanning_)
             return false;
         const float dy = y - touchY_;
-        if (dy != 0.0f)
+        if (dy != 0.0f) // the rows follow the finger, a row per row's height
         {
-            roll_.topNote = std::clamp(roll_.topNote + dy / roll_.rowH, 0.0f, 127.0f);
+            roll_.topNote = std::clamp(roll_.topNote + dy / roll_.rowH, lowestTop(), 127.0f);
+            rollUserView_ = true;
             touchY_ = y;
         }
         return true;
@@ -600,9 +656,18 @@ private:
         if (index < 0 || index >= static_cast<int>(view().notes.size()))
             return;
         const auto& n = view().notes[static_cast<std::size_t>(index)];
-        selNote_ = n.note;
-        selStart_ = n.start;
+        selectIdentity(n.note, n.start);
+    }
+    void selectIdentity(std::uint8_t note, int start)
+    {
+        selNote_ = note;
+        selStart_ = start;
         selValid_ = true;
+        // The selector's note is in view: a zoomed-in view that scrolled past it follows (the note a quarter down).
+        const float rows = roll_.gridRect().h / roll_.rowH;
+        const float pitch = static_cast<float>(note);
+        if (rollUserView_ && (pitch > roll_.topNote || pitch < roll_.topNote - rows + 1.0f))
+            roll_.topNote = std::clamp(pitch + (rows - 1.0f) * 0.25f, lowestTop(), 127.0f);
     }
 
     // The selected note's index now (the first with its pitch and start), −1 when the selection is empty.
@@ -671,10 +736,12 @@ private:
     }
 
     // --- bottom row ---
-    void activate(int control, int segment)
+    // `true`: the control opened a popup, which takes the touch's release (the button is not held by the finger).
+    bool activate(int control, int segment)
     {
         if (control != kLenFocus)
             editing_ = false;
+        bool opened = false;
         switch (control)
         {
         case 0:
@@ -692,15 +759,16 @@ private:
             selectBar(segment >= 0 ? segment + 1 : bar() % barCount() + 1);
             break;
         case 2:
-            askClear();
+            opened = askClear();
             break;
         case 3:
-            quantize();
+            opened = quantize();
             break;
         default:
             break;
         }
         focus_ = control;
+        return opened;
     }
 
     // The step path's focus order: TYPE, LENGTH (id 4), BAR, CLEAR, QUANTIZE.
@@ -728,7 +796,8 @@ private:
         return shown != 0 ? shown : kBarMask;
     }
 
-    void askClear()
+    // `true`: the domain's message asks first, and takes the touch's release.
+    bool askClear()
     {
         const auto& v = view();
         int triggers = 0;
@@ -737,19 +806,21 @@ private:
         if (triggers == 0)
         {
             host_->showToast("No triggers to clear");
-            return;
+            return false;
         }
         // The domain asks "Clear N triggers on track T?" (CANCEL / CLEAR) and clears on CLEAR — every trigger of
         // the track's pattern (b = −1: all bars, the user's spec), the notes with them on a note track.
         host_->command({"seq.confirmClear", host_->state().selectedTrack - 1, -1, 0});
+        return true;
     }
 
-    void quantize()
+    // `true`: the roll's QUANTIZE menu opened, and takes the touch's release.
+    bool quantize()
     {
         if (view().noteTrack) // the roll: the QUANTIZE menu (grid + swing + APPLY), not the offsets'
         {
             openQuantize(*host_, host_->state().selectedTrack - 1);
-            return;
+            return true;
         }
         const auto& v = view();
         const auto mask = barSteps();
@@ -763,6 +834,7 @@ private:
         char text[48];
         std::snprintf(text, sizeof text, "Quantized %d trigger%s", moved, moved == 1 ? "" : "s");
         host_->showToast(text);
+        return false;
     }
 
     bool touchAt(const hal::ControlEvent& e, UiContext& ctx)
@@ -790,6 +862,7 @@ private:
         }
         if (e.value != touch::kDown)
             return false;
+        bool opened = false; // the press opened a popup
         if (! note)
             if (const int n = StepGrid::stepAt(x, y); n > 0)
             {
@@ -810,15 +883,18 @@ private:
         else if (contains(kClear, x, y))
         {
             pressed_ = 2;
-            activate(2, -1);
+            opened = activate(2, -1);
         }
         else if (contains(kQuantize, x, y))
         {
             pressed_ = 3;
-            activate(3, -1);
+            opened = activate(3, -1);
         }
         else
             return false;
+        // The press opened a popup: the popup takes the release, so the button is not left showing its press.
+        if (opened)
+            pressed_ = -1;
         return true;
     }
 
@@ -838,7 +914,7 @@ private:
     mutable StepGridModel model_ {};
     mutable PianoRollModel roll_ {};
     // The roll's gesture state: the touch in flight (a pan or a zoom), and where the selector stands.
-    float touchX_ = 0, touchY_ = 0;
+    float touchY_ = 0; // the pan: where the finger was
     bool rollZoom_ = false, rollPanning_ = false;
     bool rollNotes_ = false;    // the selector is among the roll's notes (else over the screen's elements)
     bool editing_ = false;      // LENGTH takes the rotary's turns (the step path)
@@ -846,8 +922,12 @@ private:
     int selStart_ = 0;
     bool selValid_ = false;
     mutable int rollSelected_ = -1; // the selected note's index as of the last frame (resolved from the identity)
-    bool rollZoomed_ = false; // the pitch zoom touched (the default view stays fitted until it does)
-    float zoomRowH_ = 0;
+    // The roll's pitch view: fitted until the user pans or zooms it (their view stays, until the scene or the track
+    // changes). A zoom starts from the press: the row height then, where the finger went down, and the pitch under it.
+    mutable bool rollUserView_ = false;
+    mutable bool rollSized_ = false; // a frame fitted the rows (until then: the model's default row height)
+    mutable int rollViewScene_ = 1, rollViewTrack_ = 1;
+    float zoomRowH_ = 0, zoomY_ = 0, zoomAnchor_ = 0;
     mutable int bar_ = 1;
     std::uint64_t targets_ = 0; // bit s = pattern step s (0-based) is a target
     int focus_ = 0;             // TRIGGER TYPE has the focus on entry (mockup)

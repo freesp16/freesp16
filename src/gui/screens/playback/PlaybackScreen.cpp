@@ -4,7 +4,8 @@
 // LOOP, TRIGGER MODE (the voice parameters).
 //   - START / LOOP START / LENGTH are always stored in sample frames (the engine's unit); END = START + LENGTH.
 //     GRID SNAP snaps a dragged START / LOOP START / END flag to the drawn slice grid (the equal grid of N =
-//     gridCount, or the moved / added points, SLC-011), PLY-004.
+//     gridCount, or the moved / added points, SLC-011), and a detent of their knobs moves the flag one grid line,
+//     PLY-004.
 //   - The active cursor is the flag whose value changed last (encoder, lock or drag); the rotary zooms in time about
 //     it, SHIFT + rotary zooms vertically (UI-237); a tap on the overview moves the window (M p.36); a drag on a flag
 //     moves it with snapping (UI-209).
@@ -66,25 +67,42 @@ public:
         c.spec = &shown;
     }
 
-    // GRID SNAP: the knobs' START / LOOP START / LENGTH land on the grid as the dragged flags do (PLY-004).
-    bool stripTurn(int column0, const ColumnSpec& spec, int detents, bool fine) override
+    // GRID SNAP: a detent of the START / LOOP START / LENGTH knobs moves the flag one grid line from the line it is on
+    // (the SHIFT turn too: the flag stays on the grid), as a dragged flag lands on the lines (PLY-004). The turn starts
+    // from the line, not from the column's own 441-frame step: that one snapped straight back onto the line it started
+    // from, so a snapped knob never moved. While a step is held the turn edits the step's lock, as the shell's do.
+    bool stripTurn(int column0, const ColumnSpec&, int detents, bool) override
     {
         if (column0 < 1 || column0 > 3 || host_ == nullptr || detents == 0)
             return false;
-        const int t = host_->state().selectedTrack;
-        if (! trackFlag(*host_, "playback.gridSnap", t))
-            return false;
-        const float v = host_->values().get(kCursorIds[static_cast<std::size_t>(column0 - 1)],
-                                            host_->state().trackScope());
-        float nv = spec.step(v, detents, fine);
+        auto& h = *host_;
+        const auto& st = h.state();
+        if (! trackFlag(h, "playback.gridSnap", st.selectedTrack))
+            return false; // the shell's own step
+        const int k = column0 - 1;
+        const auto key = kCursorIds[static_cast<std::size_t>(k)];
+        const auto scope = st.trackScope();
         const auto m = model();
-        if (column0 == 3) // LENGTH moves the END flag: snap the end, keep the start
-            nv = static_cast<float>(std::max<std::int64_t>(
-                1, snapFrame(m.start + static_cast<std::int64_t>(nv), m, true) - m.start));
+        if (! hasGrid(m))
+            return false; // no sample or no grid drawn: the shell's own step
+        float v = h.values().get(key, scope);
+        if (st.stepHeld > 0) // the held step's lock, or the track's value where the step has none
+            h.values().lockOf(key, scope, st.heldPatternStep(), v);
+        // The flag's frame now: START / LOOP START are frames, LENGTH the END's distance from START (0 or less = the
+        // whole sample). A LOOP START below START is shown at START: it moves on from there.
+        const bool end = k == 2;
+        const std::int64_t now = end   ? (v > 0.0f ? m.start + static_cast<std::int64_t>(v) : m.frames)
+                                 : k == 1 ? std::max(static_cast<std::int64_t>(v), m.start)
+                                          : static_cast<std::int64_t>(v);
+        const auto line = std::clamp<std::int64_t>(nearestLine(now, m, end) + detents, lowestLine(k, m),
+                                                   lineCount(m) - 1);
+        const std::int64_t at = lineFrame(line, m, end);
+        const float nv = end ? static_cast<float>(std::max<std::int64_t>(1, at - m.start))
+                             : static_cast<float>(at);
+        if (st.stepHeld > 0)
+            h.values().setLock(key, scope, st.heldPatternStep(), nv);
         else
-            nv = static_cast<float>(
-                std::clamp<std::int64_t>(snapFrame(static_cast<std::int64_t>(nv), m, false), 0, m.frames));
-        setTrackParam(*host_, kCursorIds[static_cast<std::size_t>(column0 - 1)], t, nv);
+            setTrackParam(h, key, st.selectedTrack, nv);
         return true;
     }
 
@@ -193,24 +211,64 @@ private:
     {
         return std::clamp<std::int64_t>(static_cast<std::int64_t>(v), 0, m.frames);
     }
-    // The grid frame nearest to f while GRID SNAP is on (the grid drawn behind the waveform); END may reach the end.
-    static std::int64_t snapFrame(std::int64_t f, const WaveformModel& m, bool end) noexcept
+    // A sample with a grid behind its waveform: the slice points, or an equal grid of two or more.
+    static bool hasGrid(const WaveformModel& m) noexcept
     {
-        if (! m.gridSnap || m.frames <= 0)
-            return f;
-        if (m.slicePoints.size() >= 2) // the moved / added points; the last entry is the sample end
+        return m.frames > 0 && (m.slicePoints.size() >= 2 || m.gridCount > 1);
+    }
+    // GRID SNAP's grid (the one drawn behind the waveform) as the lines a flag takes, by index 0 … lineCount − 1: the
+    // equal grid of N = gridCount (START / LOOP START take positions 1 … N at (n − 1)·frames / N; the END flag takes N
+    // too, from the second position to the sample's end), or the moved / added slice points — their list ends with the
+    // sample's end, which only the END takes.
+    static std::int64_t lineCount(const WaveformModel& m) noexcept
+    {
+        return m.slicePoints.size() >= 2 ? static_cast<std::int64_t>(m.slicePoints.size()) - 1
+                                         : static_cast<std::int64_t>(std::max(1, m.gridCount));
+    }
+    static std::int64_t lineFrame(std::int64_t line, const WaveformModel& m, bool end) noexcept
+    {
+        if (m.slicePoints.size() >= 2)
+            return m.slicePoints[static_cast<std::size_t>(line + (end ? 1 : 0))];
+        return (line + (end ? 1 : 0)) * m.frames / std::max<std::int64_t>(1, m.gridCount);
+    }
+    // The line nearest to frame f (the equal grid's in whole numbers, so no line's position is rounded twice; half
+    // way rounds up).
+    static std::int64_t nearestLine(std::int64_t f, const WaveformModel& m, bool end) noexcept
+    {
+        const std::int64_t count = lineCount(m);
+        if (m.slicePoints.size() < 2)
         {
-            const std::size_t last = m.slicePoints.size() - (end ? 1 : 2);
-            std::int64_t best = m.slicePoints[end ? 1 : 0];
-            for (std::size_t k = end ? 1 : 0; k <= last; ++k)
-                if (std::llabs(m.slicePoints[k] - f) < std::llabs(best - f))
-                    best = m.slicePoints[k];
-            return best;
+            const auto n = std::max<std::int64_t>(1, m.gridCount);
+            const std::int64_t scaled = std::clamp<std::int64_t>(f, 0, m.frames) * n;
+            const std::int64_t g = scaled / m.frames + ((scaled % m.frames) * 2 >= m.frames ? 1 : 0);
+            return std::clamp<std::int64_t>(g - (end ? 1 : 0), 0, count - 1);
         }
-        const int n = std::max(1, m.gridCount);
-        const auto g = std::clamp<std::int64_t>(std::llround(static_cast<double>(f) * n / static_cast<double>(m.frames)),
-                                                end ? 1 : 0, end ? n : n - 1);
-        return g * m.frames / n;
+        std::int64_t best = 0;
+        for (std::int64_t k = 1; k < count; ++k)
+            if (std::llabs(lineFrame(k, m, end) - f) < std::llabs(lineFrame(best, m, end) - f))
+                best = k;
+        return best;
+    }
+    // The lowest line flag k (0 S, 1 L, 2 E) takes: LOOP START's is the first at or after START, the END's the first
+    // past it (a region keeps START ≤ LOOP START < END); without one, the last line.
+    static std::int64_t lowestLine(int k, const WaveformModel& m) noexcept
+    {
+        const bool end = k == 2;
+        const std::int64_t count = lineCount(m);
+        std::int64_t lo = 0;
+        if (k > 0)
+            while (lo + 1 < count &&
+                   (end ? lineFrame(lo, m, true) <= m.start : lineFrame(lo, m, false) < m.start))
+                ++lo;
+        return lo;
+    }
+    // The grid line nearest to f while GRID SNAP is on (the grid drawn behind the waveform).
+    static std::int64_t snapFrame(std::int64_t f, int k, const WaveformModel& m) noexcept
+    {
+        if (! m.gridSnap || ! hasGrid(m))
+            return f;
+        const bool end = k == 2;
+        return lineFrame(std::max(nearestLine(f, m, end), lowestLine(k, m)), m, end);
     }
     float zoomLevel() const noexcept
     {
@@ -283,7 +341,7 @@ private:
     void moveCursor(int k, std::int64_t frame, const WaveformModel& m)
     {
         const int t = host_->state().selectedTrack;
-        frame = std::clamp<std::int64_t>(snapFrame(frame, m, k == 2), 0, m.frames);
+        frame = std::clamp<std::int64_t>(snapFrame(frame, k, m), 0, m.frames);
         if (k == 2)
             setTrackParam(*host_, "playback.length", t, static_cast<float>(std::max<std::int64_t>(1, frame - m.start)));
         else

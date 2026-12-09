@@ -278,6 +278,41 @@ TEST_CASE("TAP sets the project tempo from the second tap; NUDGE holds one side"
     CHECK(r.perf.nudging() == 0);
 }
 
+TEST_CASE("the touch strip's mode is set directly too (XY FX's STRIP): clamped, HOLD cancelled, posted on a change")
+{
+    Rig r;
+    CHECK(r.perf.stripMode() == 0); // PITCH (RIB-001)
+    r.perf.toggleStripHold();
+    r.perf.strip(40, true);
+    r.perf.strip(40, false);
+    r.settle();
+    CHECK(r.perf.stripHold());
+    CHECK(r.perf.stripPosition() == 40); // HOLD keeps the value
+
+    r.perf.setStripMode(3); // USER 2: XY FX plays the strip beside the ribbon's own USER 2 set
+    r.settle();
+    CHECK(r.perf.stripMode() == 3);
+    CHECK(r.engine->ribbon().mode() == engine::mod::RibbonMode::User2);
+    CHECK_FALSE(r.perf.stripHold()); // as the MODE key: a change cancels HOLD (RIB-005)
+    CHECK_FALSE(r.engine->ribbon().hold());
+    CHECK(r.perf.stripPosition() == -1);
+    r.perf.strip(5, true);
+    r.settle();
+    CHECK(r.engine->xyFx().x() == Catch::Approx(5.0f / 127.0f)); // along the diagonal …
+    CHECK(r.engine->xyFx().y() == Catch::Approx(5.0f / 127.0f));
+    CHECK(r.engine->ribbon().contact()); // … while the ribbon keeps the strip
+
+    r.perf.setStripMode(9); // out of range: USER 2, so not a change
+    CHECK(r.perf.stripMode() == 3);
+    r.perf.setStripMode(0); // PITCH, the MODE key's next after USER 2
+    r.settle();
+    CHECK(r.engine->ribbon().mode() == engine::mod::RibbonMode::Pitch);
+    CHECK_FALSE(r.engine->xyFx().engaged()); // XY FX let go of the finger still on the strip
+    CHECK(r.engine->ribbon().contact());
+    r.perf.nextStripMode();
+    CHECK(r.perf.stripMode() == 1); // the cycle goes on from there: REPEAT
+}
+
 TEST_CASE("a switch queued elsewhere (SCENE MANAGER, MIDI) is adopted as pending from the feed")
 {
     Rig r;

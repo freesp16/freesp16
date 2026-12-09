@@ -130,7 +130,8 @@ public:
     void observeQueued(int scene, int pattern) noexcept;
 
     // ---- touch strip, MAIN VOLUME ----
-    void nextStripMode() noexcept;
+    void nextStripMode() noexcept; // the MODE key: the cycle's next
+    void setStripMode(int mode) noexcept; // model::ribbon::Mode; a change cancels HOLD, as the MODE key does
     void toggleStripHold() noexcept;
     void strip(int position, bool contact) noexcept; // position 0…127 (bottom → top)
     void setStripApplyTo(int applyTo) noexcept;      // model::ribbon::ApplyTo; posted when it changes

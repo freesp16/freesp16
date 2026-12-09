@@ -91,6 +91,11 @@ struct UiState
     // The sampler records / waits (SAMPLING/EDIT, LIVE SAMPLING: UID-777) — the status-row REC shows it too;
     // set by the body each frame (blinking in standby), cleared on every screen entry.
     bool samplerRec = false;
+    // The pad that last played a slice of the selected track (SLICE mode; SET SLICE, where the pads are slices in every
+    // mode): 0–15, −1 none; `slicePadHits` counts them, so a change is told apart. SET SLICE selects the slice the pad
+    // stands for (gui/screens/setslice). Set by the composition root (surface::PadModes through app/SurfaceHost).
+    int slicePad = -1;
+    std::uint64_t slicePadHits = 0;
     // The pads' MUTE key, for the status row's MUTE / SOLO badge: Mute = MUTE pad mode (pads toggle mutes), Solo = the
     // MUTE key held (pads toggle solos); Latch = the mute latch's MUTE + TRACK gesture is open, Armed = tracks are
     // armed to change at the pattern end. Set by the composition root every frame from the pad controller.

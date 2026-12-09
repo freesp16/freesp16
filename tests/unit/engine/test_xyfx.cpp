@@ -95,6 +95,7 @@ struct Rig
     {
         REQUIRE(b->control(ControlId::RibbonStrip, static_cast<float>(position), contact));
     }
+    void mode(int m) { REQUIRE(b->control(ControlId::RibbonMode, static_cast<float>(m))); } // model::ribbon::Mode
 };
 } // namespace
 
@@ -165,6 +166,77 @@ TEST_CASE("xyfx: a knob turn sounds for a moment; the touch strip in XY mode pla
     CHECK(r.e->xyFx().y() == Catch::Approx(5.0f / 127.0f));
     r.strip(5, false);
     CHECK(r.peak() == Catch::Approx(dry).epsilon(0.03));
+}
+
+TEST_CASE("xyfx: the touch strip's USER 2 mode plays X and Y on the strip beside the ribbon's own USER set", "[xyfx]")
+{
+    using engine::mod::RibbonMode;
+    Rig r;
+    const auto step = [&r] { r.run(engine::kBlockFrames); }; // the bridge's controls land at a block start
+    const float dry = r.peak();
+    r.set(XyField::Effect, 0);
+    step();
+    const float x0 = r.e->xyFx().x(); // its pad position: no strip reached it yet
+
+    // PITCH: the ribbon alone has the strip; XY FX does not sound
+    r.strip(64, true);
+    step();
+    CHECK(r.e->ribbon().mode() == RibbonMode::Pitch);
+    CHECK(r.e->ribbon().contact());
+    CHECK_FALSE(r.e->xyFx().engaged());
+    CHECK(r.e->xyFx().x() == x0);
+    CHECK(r.peak() == Catch::Approx(dry).epsilon(0.03));
+
+    // USER 2: a finger already on it is handed over; the ribbon's own USER 2 set keeps the strip
+    r.mode(3);
+    step();
+    CHECK(r.e->ribbon().mode() == RibbonMode::User2);
+    CHECK(r.e->ribbon().contact());
+    CHECK(r.e->xyFx().x() == Catch::Approx(64.0f / 127.0f));
+    CHECK(r.e->xyFx().y() == Catch::Approx(64.0f / 127.0f));
+    r.strip(5, true); // position 5 / 127 on both axes: a low cutoff
+    step();
+    CHECK(r.peak() < dry * 0.5f);
+    CHECK(r.e->xyFx().x() == Catch::Approx(5.0f / 127.0f));
+    CHECK(r.e->ribbon().contact());
+    CHECK(r.e->ribbon().position() == 5);
+    r.strip(5, false);
+    CHECK(r.peak() == Catch::Approx(dry).epsilon(0.03));
+    CHECK_FALSE(r.e->ribbon().contact());
+
+    // Leaving USER 2 with a finger on it: XY FX lets go, the ribbon keeps it; PITCH: the ribbon alone again
+    r.strip(100, true);
+    r.mode(0);
+    step();
+    CHECK_FALSE(r.e->xyFx().engaged());
+    CHECK(r.e->ribbon().contact());
+    CHECK(r.e->ribbon().position() == 100);
+    r.strip(40, true);
+    step();
+    CHECK_FALSE(r.e->xyFx().engaged());
+    CHECK(r.e->xyFx().x() == Catch::Approx(100.0f / 127.0f)); // where it last played
+    CHECK(r.e->ribbon().position() == 40);
+    r.strip(40, false);
+    CHECK(r.peak() == Catch::Approx(dry).epsilon(0.03));
+
+    // XY FX's STRIP switch on in another mode: XY FX plays the strip instead of the ribbon; in USER 2: both
+    r.set(XyField::Strip, 1);
+    r.strip(5, true);
+    step();
+    CHECK(r.peak() < dry * 0.5f);
+    CHECK(r.e->xyFx().x() == Catch::Approx(5.0f / 127.0f));
+    CHECK_FALSE(r.e->ribbon().contact()); // the ribbon did not get it
+    r.mode(3); // with a finger on it: XY FX keeps what it has (the ribbon never saw the finger)
+    step();
+    CHECK(r.e->xyFx().engaged());
+    CHECK(r.e->xyFx().x() == Catch::Approx(5.0f / 127.0f));
+    CHECK_FALSE(r.e->ribbon().contact());
+    r.strip(8, true);
+    step();
+    CHECK(r.peak() < dry * 0.5f);
+    CHECK(r.e->xyFx().x() == Catch::Approx(8.0f / 127.0f));
+    CHECK(r.e->ribbon().contact());
+    CHECK(r.e->ribbon().position() == 8);
 }
 
 TEST_CASE("xyfx: every listed effect is a registered master type and runs without blowing up", "[xyfx]")

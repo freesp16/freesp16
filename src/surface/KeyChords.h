@@ -19,7 +19,7 @@ enum Held : std::uint8_t
     kHeldNone = 0,
     kHeldShift = 1u << 0,
     kHeldPattern = 1u << 1, // the PATTERN key
-    kHeldMute = 1u << 2,    // the MUTE pad-mode key (SOLO while held)
+    kHeldMute = 1u << 2,    // the MUTE pad-mode key (SOLO, or MUTE: pads.muteHold, while held)
 };
 
 enum class When : std::uint8_t
@@ -40,8 +40,8 @@ enum class ChordAction : std::uint8_t
     LiveSampling,      // open LIVE SAMPLING
     UndoRecordingPass, // undo the last dynamic-recording pass
     PatternLength,     // pattern-length mode on the step keys
-    ClearTriggers,     // clear that pad's track's triggers in the current pattern
-    Solo,              // toggle that pad's track's solo
+    ClearTriggers,     // clear a track's triggers in the pattern: the pad's, or the selected one in SLICE / SCALE
+    MuteHeld,          // a pad while MUTE is held: toggle that pad's track's SOLO, or its MUTE (pads.muteHold)
     MuteOthers,        // mute every other track; the same again unmutes all
     PauseTrack,        // that pad's track pauses (the engine: SHIFT + pad)
     SafeEject,         // held 2 s: safe eject of the removable media
@@ -69,7 +69,7 @@ namespace ctl = sp16::Control;
 // clang-format off
 inline constexpr Chord kChords[] = {
     {kHeldMute | kHeldShift, Target::AnyPad,  hal::kNoControl,     When::Always,      ChordAction::MuteOthers,        "A p.89"},
-    {kHeldMute,              Target::AnyPad,  hal::kNoControl,     When::Always,      ChordAction::Solo,              "freesp16"},
+    {kHeldMute,              Target::AnyPad,  hal::kNoControl,     When::Always,      ChordAction::MuteHeld,          "freesp16"},
     {kHeldPattern,           Target::AnyPad,  hal::kNoControl,     When::Always,      ChordAction::ClearTriggers,     "A p.23"},
     {kHeldShift,             Target::AnyPad,  hal::kNoControl,     When::MuteMode,    ChordAction::MuteOthers,        "A p.89"},
     {kHeldShift,             Target::AnyPad,  hal::kNoControl,     When::NotMuteMode, ChordAction::PauseTrack,        "A p.89"},
