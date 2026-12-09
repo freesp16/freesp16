@@ -399,6 +399,8 @@ private:
             std::snprintf(buf, sizeof buf, "%d file%s rendered \xC2\xB7 peak %.1f dBFS \xC2\xB7 %.2f bars %.1f BPM",
                           s.written, s.written == 1 ? "" : "s", s.peakDb, s.bars, s.bpm);
             text = buf;
+            if (s.missingSamples > 0) // a track whose sample never decoded renders silent: say so (REN-020)
+                text += " \xC2\xB7 " + std::to_string(s.missingSamples) + " track(s) without samples";
         }
         ToastRequest t;
         t.text = std::move(text);

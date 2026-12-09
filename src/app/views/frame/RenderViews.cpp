@@ -172,6 +172,11 @@ public:
         status_.peakDb = peakDb;
         status_.bars = r.sixteenths / 16.0; // lint-ok: sixteenths per bar
         status_.bpm = r.bpm;
+        status_.missingSamples = static_cast<int>(std::count_if(r.missing.begin(), r.missing.end(),
+                                                                [](const std::string& m) {
+                                                                    return m.find("no sample decoded") !=
+                                                                           std::string::npos;
+                                                                }));
         if (toTrack_)
         {
             auto id = services::library::contentIdOfFile(file);
@@ -203,9 +208,46 @@ private:
         auto* samples = c_.samples;
         rd::SampleLookup lookup;
         if (samples != nullptr)
+        {
+            // The slots hold what the model names: sync them first (and retry the loads that failed earlier — at
+            // boot the volumes may not have been ready yet), then wait for them, so a job never starts without the
+            // samples it is to play. Bounded: what still is not decoded is named in the job's report (silent).
+            samples->syncSlots(c_.bus->project());
+            const auto loading = [samples]
+            {
+                for (int s = 0; s < core::kScenes; ++s)
+                    for (int t = 0; t < core::kTracks; ++t)
+                        if (samples->tracks().loading(core::SceneIndex {s}, core::TrackIndex {t}))
+                            return true;
+                return false;
+            };
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (loading())
+            {
+                samples->workers().drain(); // the loads finish before the job's hook reads the slots
+                samples->frame();
+                if (std::chrono::steady_clock::now() > deadline)
+                    break;
+            }
+            // The tracks that still have no buffer, with their slot's own words (the path it holds, its error).
+            const auto& p = c_.bus->project();
+            for (int s = 0; s < core::kScenes; ++s)
+                for (int t = 0; t < core::kTracks; ++t)
+                {
+                    const auto& tr = p.scenes[static_cast<std::size_t>(s)].tracks[static_cast<std::size_t>(t)];
+                    if (tr.playback.sample.empty() ||
+                        samples->tracks().current(core::SceneIndex {s}, core::TrackIndex {t}) != nullptr)
+                        continue;
+                    const core::SceneIndex sc {s};
+                    const core::TrackIndex tc {t};
+                    DECK_LOG_WARN("render", "scene %d track %d: no sample decoded (slot '%s', error '%s')", s + 1,
+                                  t + 1, samples->tracks().path(sc, tc).c_str(),
+                                  samples->tracks().error(sc, tc).c_str());
+                }
             lookup = [samples](int s, int t) {
                 return samples->tracks().current(core::SceneIndex {s}, core::TrackIndex {t});
             };
+        }
         const auto& job = queue_[static_cast<std::size_t>(status_.index)];
         if (c_.plugins == nullptr)
         {

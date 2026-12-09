@@ -33,6 +33,7 @@ struct RenderStatus
     std::string error, lastFile;
     double peakDb = -120;       // REN-020 analysis of the last file: its peak (after NORMALIZE)
     double bars = 0, bpm = 0;   // REN-021: the last file's length in bars and its tempo
+    int missingSamples = 0;     // tracks of the last job that name a sample none was decoded for (they are silent)
 };
 
 class RenderHost

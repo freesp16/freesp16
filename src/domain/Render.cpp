@@ -5,6 +5,7 @@
 #include "domain/Arrangement.h"
 #include "domain/EngineSync.h"
 #include "domain/FxEdits.h"
+#include "domain/SliceEdits.h"
 #include "edit/ChangeSet.h"
 #include "edit/Commands.h"
 #include "engine/Engine.h"
@@ -126,11 +127,13 @@ struct OfflineRender::Rig
     std::unique_ptr<EngineSync> sync;
     std::unique_ptr<plugin::host::OfflinePlugins> plugins; // the job's CLAP instances (null = none hosted)
     std::unique_ptr<model::Project> project;
-    std::vector<std::vector<float>> bufs;
-    std::array<float*, Engine::kOutputs> out {};
+    std::vector<std::vector<float>> bufs;                    // MAIN L / R (the mix the job records)
+    std::array<float*, 2> out {};                            // the engine's io.out: MAIN only
     std::array<const float*, Engine::kInputs> in {};
     std::vector<float> silence;
     std::uint64_t blocks = 0;
+    struct SliceRetry { int s, t; const dsp::SampleBuffer* buffer; };
+    std::vector<SliceRetry> slicesRetry; // a slice map the queue dropped: again before PLAY
 
     ~Rig()
     {
@@ -140,13 +143,37 @@ struct OfflineRender::Rig
         engine.reset();
     }
 
+    // The slice map of (scene, track), as SampleHost installs it for the live engine: a step's slice lock without the
+    // table is silent (the default grid holds 16 equal slices only), and the table carries the user's points and the
+    // AREA window. False = the queue was full; the settle loop tries again before PLAY.
+    bool installSlices(int s, int t, const dsp::SampleBuffer* buffer)
+    {
+        if (bridge->install(eb::InstallKind::SliceMap, s, t, sliceTable(s, t, buffer)))
+            return true;
+        slicesRetry.push_back({s, t, buffer});
+        return false;
+    }
+    void retrySlices()
+    {
+        for (std::size_t i = slicesRetry.size(); i-- > 0;)
+            if (bridge->install(eb::InstallKind::SliceMap, slicesRetry[i].s, slicesRetry[i].t,
+                                sliceTable(slicesRetry[i].s, slicesRetry[i].t, slicesRetry[i].buffer)))
+                slicesRetry.erase(slicesRetry.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    std::unique_ptr<model::slice::SliceTable> sliceTable(int s, int t, const dsp::SampleBuffer* buffer) const
+    {
+        return std::make_unique<model::slice::SliceTable>(
+            domain::slice::buildTable(project->scenes[at(s)].tracks[at(t)].slices,
+                                      buffer != nullptr ? buffer->frames : 0));
+    }
+
     void block()
     {
         engine::AudioIO io;
         io.in = in.data();
         io.numIn = Engine::kInputs;
         io.out = out.data();
-        io.numOut = Engine::kOutputs;
+        io.numOut = 2; // MAIN L / R only: the topology the mix is recorded from (a device of two channels)
         io.frames = engine::kBlockFrames;
         {
             base::rt::ScopedRealtimeThread rt; // the plug-ins' audio thread for this block (offline: they may allocate)
@@ -169,14 +196,27 @@ OfflineRender::OfflineRender(const model::Project& project, const Job& job, cons
     r.engine->prepare(engine::EngineConfig {});
     r.bridge = std::make_unique<eb::EngineBridge>(*r.engine);
     r.sync = std::make_unique<EngineSync>(*r.bridge, r.engine->fx());
-    r.bufs.assign(Engine::kOutputs, std::vector<float>(engine::kBlockFrames, 0.0f));
-    for (int c = 0; c < Engine::kOutputs; ++c)
+    // The io presents MAIN only (two channels): the device topology the mix is read from. A wider one would send
+    // tracks patched to their OUT ASSIGN / direct channels into buffers nobody records — a silent mix (REN-001).
+    r.bufs.assign(2, std::vector<float>(engine::kBlockFrames, 0.0f));
+    for (int c = 0; c < 2; ++c)
         r.out[at(c)] = r.bufs[at(c)].data();
     r.silence.assign(engine::kBlockFrames, 0.0f);
     for (auto& i : r.in)
         i = r.silence.data();
     if (samples)
-        r.sync->setSampleHook([&r, samples](const model::Project&, int s, int t) { r.bridge->installSample(s, t, samples(s, t)); });
+        r.sync->setSampleHook([&r, samples, this](const model::Project&, int s, int t)
+        {
+            const auto* buffer = samples(s, t);
+            if (buffer == nullptr && ! r.project->scenes[at(s)].tracks[at(t)].playback.sample.empty())
+            {
+                out_.missing.push_back("scene " + std::to_string(s + 1) + " track " + std::to_string(t + 1) +
+                                       ": no sample decoded");
+                DECK_LOG_WARN("render", "%s: silent (the sample never loaded)", out_.missing.back().c_str());
+            }
+            r.bridge->installSample(s, t, buffer);
+            r.installSlices(s, t, buffer); // the slices ride along (a step's slice lock without its map is silent)
+        });
     r.sync->installProject(*r.project);
     hostPlugins(plugins);
 
@@ -297,6 +337,7 @@ bool OfflineRender::step(int blocks)
         {
             r.block(); // stopped: the messages and sample swaps land, nothing is recorded
             r.bridge->collect();
+            r.retrySlices(); // a slice map the queue dropped, before PLAY
             if (++settle_ == kSettleBlocks)
                 r.bridge->transport(engine::TransportCmd::Play);
             continue;
@@ -311,6 +352,16 @@ bool OfflineRender::step(int blocks)
             r.bridge->collect();
         const auto& l = r.bufs[at(2 * static_cast<int>(engine::OutPort::Main))];
         const auto& rr = r.bufs[at(2 * static_cast<int>(engine::OutPort::Main) + 1)];
+        if (frames_ == 0) // lint-ok: the first recorded block, once: the render's own window on the engine
+        {
+            float peak = 0;
+            for (float v : l)
+                peak = std::max(peak, std::fabs(v));
+            DECK_LOG_WARN("render", "scene %d pattern %d: transport %s, rate %.0f, first block peak %.6f",
+                          job_.scene + 1, job_.pattern + 1,
+                          r.engine->transport().playing() ? "playing" : "STOPPED", out_.sampleRate,
+                          static_cast<double>(peak));
+        }
         out_.left.insert(out_.left.end(), l.begin(), l.end());
         out_.right.insert(out_.right.end(), rr.begin(), rr.end());
         frames_ += engine::kBlockFrames;
@@ -357,6 +408,11 @@ void OfflineRender::finish()
     done_ = true;
     const auto n = static_cast<std::size_t>(nominal_);
     out_.nominalFrames = nominal_;
+    float peak = 0;
+    for (float v : out_.left)
+        peak = std::max(peak, std::fabs(v));
+    DECK_LOG_WARN("render", "job done: %lld frames recorded, whole-job peak %.1f dBFS", static_cast<long long>(frames_),
+                  peak > 0.0f ? 20.0 * std::log10(static_cast<double>(peak)) : -120.0);
     auto& L = out_.left;
     auto& R = out_.right;
     if (job_.remainder == Remainder::Cut || L.size() <= n)

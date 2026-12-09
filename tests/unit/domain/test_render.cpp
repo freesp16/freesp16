@@ -101,6 +101,20 @@ TEST_CASE("render: a stem hears only its track")
     CHECK(peak(run(*p, job, b).left, 0, 88200) < 1e-6f);
 }
 
+TEST_CASE("render: a step's slice lock hears the track's slices (the map the live engine installs)")
+{
+    // 20 equal slices over the burst; the steps lock a slice ≥ 16, which the default grid (16 equal slices) lacks:
+    // without the track's slice map the render is silent, with it — the one the sample hook installs with the
+    // sample, as SampleHost does live — the steps sound.
+    Burst b(20000);
+    auto p = project(); // a trigger every 4 steps
+    p->scenes[0].tracks[0].slices.gridCount = 20;
+    auto& pat = p->scenes[0].patterns[0];
+    for (int s = 0; s < 16; s += 4)
+        pat.setLock({static_cast<std::uint8_t>(s), 0, model::LockSlot::Slice, 18.0});
+    CHECK(peak(run(*p, Job {}, b).left, 0, 3000) > 0.05f);
+}
+
 TEST_CASE("render: the arrangement until the song stops")
 {
     Burst b(2000);

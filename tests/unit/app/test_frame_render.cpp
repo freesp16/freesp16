@@ -8,6 +8,7 @@
 #include "app/views/Areas.h"
 
 #include "deck/base/threads/ThreadMap.h"
+#include "domain/Render.h"
 #include "edit/CommandBus.h"
 
 #include "gui/screens/render/RenderHost.h"
@@ -16,6 +17,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <filesystem>
+#include <fstream>
 
 namespace fs = std::filesystem;
 
@@ -143,4 +145,73 @@ TEST_CASE("Frame area: RENDER AUDIO TO TRACK")
     CHECK(host.status().error == "Not enough empty tracks");
     bus.setApplyHook({});
     samples.detach();
+}
+
+TEST_CASE("Frame area: RENDER AUDIO hears a slice track (the sample and its slice map reach the offline engine)")
+{
+    // The unit's path: a library WAV the track names, 20 slices (the default grid holds 16), the steps' slice locks
+    // as the recorder writes them; the slot holds its buffer (loaded the live way, the workers and the frame pump),
+    // and the mix renders loudly — a step's slice lock without the track's slice map is silent.
+    const auto dir = fs::path(APP_ARTIFACT_DIR) / "app" / "frame-render-slices";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    domain::render::Rendered loud;
+    loud.left.assign(44100, 0.5f);
+    loud.right = loud.left;
+    double peak = 0;
+    const auto wav = domain::render::encodeWav(loud, 16, false, peak);
+    {
+        std::ofstream f(dir / "loop.wav", std::ios::binary);
+        f.write(reinterpret_cast<const char*>(wav.data()), static_cast<std::streamsize>(wav.size()));
+        REQUIRE(f.good());
+    }
+
+    app::Document::Config dc;
+    dc.dataDir = dir;
+    dc.autosave = false;
+    app::Document doc(dc);
+    (void) doc.start(0);
+    auto p = model::newProject();
+    p->settings.tempo = 120.0;
+    p->samples.push_back(model::SampleRef {"sha256:loop", "$Lib/loop.wav", "loop", {}});
+    auto& tr = p->scenes[0].tracks[0];
+    tr.playback.sample = "sha256:loop";
+    tr.slices.gridCount = 20;
+    auto& pat = p->scenes[0].patterns[0];
+    pat.length = 16;
+    for (int s = 0; s < 16; s += 4)
+    {
+        pat.cells[0][static_cast<std::size_t>(s)].trig = model::Trig::Full;
+        pat.setLock({static_cast<std::uint8_t>(s), 0, model::LockSlot::Slice, 18.0});
+    }
+    doc.bus().replaceProject(std::move(p));
+
+    app::SampleHost samples(base::threads::ThreadMap {}, dir, [] { return fs::path {}; });
+    bool loaded = false;
+    for (int i = 0; i < 2000 && ! loaded; ++i)
+    {
+        samples.tracks().sync(doc.bus().project(), core::SceneIndex {0}, core::TrackIndex {0}, core::kEngineRate, {});
+        samples.workers().drain();
+        samples.frame();
+        loaded = samples.tracks().current(core::SceneIndex {0}, core::TrackIndex {0}) != nullptr;
+    }
+    REQUIRE(loaded);
+
+    app::AppContext context;
+    context.bus = &doc.bus();
+    context.document = &doc;
+    context.samples = &samples;
+    app::UiRouter router;
+    app::registerFrameArea(router, context);
+    auto& host = *static_cast<const gui::screens::RenderView*>(router.view("render"))->host;
+    gui::screens::RenderRequest req;
+    req.mix = true;
+    REQUIRE(host.start(req));
+    for (int frame = 0; frame < 10000 && host.status().busy; ++frame)
+        router.frame(frame);
+    const auto& s = host.status();
+    REQUIRE_FALSE(s.failed);
+    CHECK(s.written == 1);
+    INFO("the render's peak: " << s.peakDb << " dBFS");
+    CHECK(s.peakDb > -30.0); // the slices sounded (a silent file reads −120)
 }
