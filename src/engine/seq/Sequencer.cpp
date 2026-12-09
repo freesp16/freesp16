@@ -144,7 +144,7 @@ void Sequencer::setErase(int track, bool held) noexcept
 }
 
 void Sequencer::push(EngineEvent::Kind kind, int track, int step, int value, int offset24, std::uint8_t origin,
-                     RecordPitch pitch, int scene, int pattern) noexcept
+                     RecordPitch pitch, int scene, int pattern, int slice) noexcept
 {
     if (events_ == nullptr)
         return;
@@ -157,6 +157,7 @@ void Sequencer::push(EngineEvent::Kind kind, int track, int step, int value, int
     e.origin = origin;
     e.semitones = pitch.semitones;
     e.pitched = pitch.pitched;
+    e.slice = static_cast<std::int8_t>(slice);
     e.scene = static_cast<std::int8_t>(scene);
     e.pattern = static_cast<std::int8_t>(pattern);
     events_->pushEvent(e); // a full queue counts the drop
@@ -504,6 +505,13 @@ void Sequencer::onLiveHit(const notes::NoteEvent& e, bool pitched) noexcept
     if (repeat && (! playing_ || preCount_))
         return;
     const std::uint8_t origin = repeat ? EngineEvent::kOriginRepeat : EngineEvent::kOriginLive;
+    // The slice a SLICE pad's hit played: its slice-number lock (voice/SlicePadLocks; the touch strip's REPEAT of the
+    // pad carries the same one). The step replays it (EngineEvent::slice).
+    int slice = -1;
+    float lockedSlice = 0.0f;
+    if (e.locks != nullptr && e.locks->get(static_cast<int>(model::LockSlot::Slice), lockedSlice) &&
+        lockedSlice >= 0.0f)
+        slice = static_cast<int>(lockedSlice + 0.5f);
     if (preCount_)
     {
         // SEQ-044 (our choice): a hit late in the count-in (closer to step 1 than to the count-in's last grid point) is
@@ -511,7 +519,7 @@ void Sequencer::onLiveHit(const notes::NoteEvent& e, bool pitched) noexcept
         const Where first {cur_.scene, cur_.pattern, 0.0, 0, true};
         const double hit = p0_ + (e.frame + e.recordFrames) * ppf_; // where it was heard
         record(track, e.velocity, hit, first, true, EngineEvent::kOriginLive, pitch,
-               e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId);
+               e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId, slice);
         return;
     }
     if (! playing_)
@@ -523,7 +531,7 @@ void Sequencer::onLiveHit(const notes::NoteEvent& e, bool pitched) noexcept
         startRequest_ = true;
         suppress_[static_cast<std::size_t>(track)] |= 1u;
         push(EngineEvent::Kind::RecordedHit, track, 0, e.velocity, 0, EngineEvent::kOriginLive, pitch, cur_.scene,
-             cur_.pattern);
+             cur_.pattern, slice);
         return;
     }
     // Where the hit was heard (a pad's recordFrames: the output latency back, Engine::heardOffset), not where the
@@ -534,15 +542,15 @@ void Sequencer::onLiveHit(const notes::NoteEvent& e, bool pitched) noexcept
     if (! before && hasOlder_ && cur_.first && hit < cur_.start - kEpsPpq)
     {
         record(track, e.velocity, hit, older_, false, origin, pitch,
-               e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId); // heard before the switch
+               e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId, slice); // heard before the switch
         return;
     }
     record(track, e.velocity, hit, before ? prev_ : cur_, ! before, origin, pitch,
-           e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId);
+           e.source == notes::NoteSource::Midi ? e.key : -1, e.noteId, slice);
 }
 
 void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, bool current, std::uint8_t origin,
-                       RecordPitch pitch, int key, std::int32_t noteId) noexcept
+                       RecordPitch pitch, int key, std::int32_t noteId, int slice) noexcept
 {
     const PatternData* pd = installed(w.scene, w.pattern);
     const int len = pd != nullptr && pd->length > 0 ? pd->length : kDefaultLength;
@@ -580,7 +588,8 @@ void Sequencer::record(int track, int velocity, double hitPpq, const Where& w, b
         else if (pass == supBase_ + 1)
             suppressNext_[static_cast<std::size_t>(track)] |= bit;
     }
-    push(EngineEvent::Kind::RecordedHit, track, trackStep, velocity, q.offset24, origin, pitch, w.scene, w.pattern);
+    push(EngineEvent::Kind::RecordedHit, track, trackStep, velocity, q.offset24, origin, pitch, w.scene, w.pattern,
+         slice);
 
     // The note itself, when this is a note track: exact ticks (the step above is its approximation). A held pad
     // (GATE / TOGGLE) or a MIDI note holds until its Off; a ONE SHOT pad sounds the step's length.

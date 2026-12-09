@@ -27,8 +27,9 @@
 //   recording  armed and playing: every live On pad / MIDI hit (the router's LiveHitSink, PAD-005, SEQ-041/048) — and
 //              every touch strip REPEAT hit of the running pass (origin kOriginRepeat, RIB-008) — is placed at its
 //              exact PPQ, quantised (engine/seq/Quantize.h, PAD QUANTIZE as a 1/24-step grid) and sent as
-//              EngineEvent::RecordedHit {track, step, velocity, offset24; a pitched hit's semitones}; the message thread
-//              writes it inside the pass's CommandGroup. A hit whose stored trigger plays later in the pass sets a
+//              EngineEvent::RecordedHit {track, step, velocity, offset24; a pitched hit's semitones; a SLICE pad's
+//              slice (the hit's slice-number lock, voice/SlicePadLocks.h)}; the message thread writes it inside the
+//              pass's CommandGroup. A hit whose stored trigger plays later in the pass sets a
 //              per-track "recorded this pass" bit, so that step does not sound a second time. ERASE held (SEQ-046)
 //              removes the track's triggers as the playhead passes: EngineEvent::ErasedStep, the step is not played.
 //              Pre-count blocks play nothing; a hit late in the count-in that quantises onto step 1 is recorded there
@@ -169,9 +170,10 @@ private:
 
     Where follow(const BlockContext& ctx, const BlockBuffers::Timing& timing) const noexcept;
     void emit(const Where& w, double a, double b, bool current, notes::NoteRouter& router, int frameEnd) noexcept;
+    // `slice`: the slice a SLICE pad's hit played (−1 = none) — the slice-number lock of the live hit.
     void record(int track, int velocity, double hitPpq, const Where& w, bool current,
                 std::uint8_t origin = EngineEvent::kOriginLive, RecordPitch pitch = {}, int key = -1,
-                std::int32_t noteId = notes::kNoNote) noexcept;
+                std::int32_t noteId = notes::kNoNote, int slice = -1) noexcept;
     // The pattern's notes ("as played") of one segment: exact starts, their own lengths, hidden past the length.
     void emitNotes(const Where& w, double a, double b, notes::NoteRouter& router, int frameEnd) noexcept;
     // Closes the held note `index` at `endPpq`: EngineEvent::RecordedNote with the measured length.
@@ -183,7 +185,7 @@ private:
     static int tickAt(double posSteps) noexcept;
     void push(EngineEvent::Kind kind, int track, int step, int value, int offset24,
               std::uint8_t origin = EngineEvent::kOriginLive, RecordPitch pitch = {}, int scene = -1,
-              int pattern = -1) noexcept;
+              int pattern = -1, int slice = -1) noexcept;
     void clearSuppress() noexcept;
     void advancePass(long long pass) noexcept;
 

@@ -85,6 +85,13 @@ bool Recorder::onEvent(const engine::EngineEvent& e, int scene, int pattern)
         const double v = params::forLock(slot)->clamp(base + e.semitones);
         bus_.execute(std::make_unique<edit::SetStepLock>(at, slot, edit::SetStepLock::Lock {v}));
     }
+    // A SLICE pad's hit (EngineEvent::slice): the step replays the slice that was heard — the slice-number lock the
+    // sequencer's steps carry too (without it every recorded trigger would play from the sample's start).
+    if (e.slice >= 0)
+    {
+        const double v = params::forLock(model::LockSlot::Slice)->clamp(e.slice);
+        bus_.execute(std::make_unique<edit::SetStepLock>(at, model::LockSlot::Slice, edit::SetStepLock::Lock {v}));
+    }
     ++recorded_;
     return true;
 }

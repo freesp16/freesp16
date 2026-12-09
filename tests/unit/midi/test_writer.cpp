@@ -162,6 +162,38 @@ TEST_CASE("writer: a clock tick late by more than half its cadence is dropped, a
     CHECK(values(port).size() == 4);
 }
 
+TEST_CASE("writer: a clock tick late by less than half its cadence still goes")
+{
+    midi::Writer w;
+    w.configure({});
+    FakePort port;
+    // The same clock (20 ms) on a host that is not real-time: the thread wakes 9 ms late, three times.
+    for (int i = 0; i < 4; ++i)
+        pushAt(w, i * 20 * kMs, {0xF8});
+    for (const std::int64_t t : {9 * kMs, 49 * kMs, 69 * kMs})
+    {
+        port.now = t;
+        w.service(port.now, port);
+    }
+    CHECK(values(port) == std::vector<std::uint8_t> {0xF8, 0xF8, 0xF8}); // the tick at 20 ms was 29 ms late
+    CHECK(w.staleClocks() == 1);
+    CHECK(w.late() == 3);
+    // Half the cadence exactly is still in time; a nanosecond past it is a gap.
+    midi::Writer b;
+    b.configure({});
+    FakePort bp;
+    for (int i = 0; i < 3; ++i)
+        pushAt(b, i * 20 * kMs, {0xF8});
+    bp.now = 10 * kMs;
+    b.service(bp.now, bp);
+    CHECK(values(bp) == std::vector<std::uint8_t> {0xF8});
+    CHECK(b.staleClocks() == 0);
+    bp.now = 30 * kMs + 1;
+    b.service(bp.now, bp);
+    CHECK(values(bp).size() == 1);
+    CHECK(b.staleClocks() == 1);
+}
+
 TEST_CASE("writer: merged input keeps its arrival order whatever the status")
 {
     midi::Writer w;

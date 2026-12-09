@@ -5,6 +5,7 @@
 #include "SeqRig.h"
 
 #include "engine/seq/Quantize.h"
+#include "engine/voice/SlicePadLocks.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -265,6 +266,60 @@ TEST_CASE("seq.record: PAD STARTS SEQ — the first hit while stopped and armed 
     r.run(4);
     for (const auto& h : r.of(NoteKind::On, 2))
         CHECK(h.e.source == NoteSource::Pad); // the two live hits; no sequencer step
+}
+
+TEST_CASE("seq.record: a SLICE pad's hit is recorded with the slice it played", "[seq][record]")
+{
+    Rig r;
+    engine::voice::SlicePadLocks slicePads; // the pads' slice-number locks (the engine's)
+    r.router.setSlicePads(&slicePads);
+    r.router.setSelected(3);
+    r.router.setPadMode(engine::notes::PadMode::Slice); // the pads play the selected track's slices
+    r.setPattern(0, 0, pattern(16, 3, {})); // lint-ok: steps
+    r.seq.setRecordArmed(true);
+    r.clock.play();
+    const auto hit = [&](double ppq, int pad) {
+        // The block that starts just before `ppq`: the hit quantises onto the step at it.
+        r.runUntilPpq(ppq - 3 * engine::kBlockFrames * r.clock.ppqPerFrame());
+        r.step({{.pad = static_cast<std::int8_t>(pad), .velocity = 90}});
+        r.step({{.pad = static_cast<std::int8_t>(pad), .velocity = 0}});
+    };
+    hit(1.0, 5); // the default grid: pad n is slice n
+    auto rec = r.events.of(EngineEvent::Kind::RecordedHit);
+    REQUIRE(rec.size() == 1);
+    CHECK(rec[0].track == 3);
+    CHECK(rec[0].step == 4);
+    CHECK(rec[0].slice == 5);
+    CHECK_FALSE(rec[0].pitched);
+    // An installed table: the pads play its AREA (window 1: its pad n is slice 16 + n).
+    model::slice::SliceTable table;
+    table.slices = 32;
+    table.window = 1;
+    table.frames = 32000;
+    for (int s = 0; s <= 32; ++s)
+        table.points[static_cast<std::size_t>(s)] = s * 1000;
+    slicePads.setMap(3, &table);
+    r.events.events.clear();
+    hit(2.0, 11);
+    rec = r.events.of(EngineEvent::Kind::RecordedHit);
+    REQUIRE(rec.size() == 1);
+    CHECK(rec[0].step == 8);
+    CHECK(rec[0].slice == 27);
+    // A pad the grid has no slice for is silent: nothing is recorded.
+    table.slices = 20;
+    r.events.events.clear();
+    hit(3.0, 7);
+    CHECK(r.events.of(EngineEvent::Kind::RecordedHit).empty());
+    CHECK(r.of(NoteKind::On, 3).size() == 2); // the two slice hits only
+    // PLAY's pad (the track it names) plays the track's region: no slice.
+    slicePads.setMap(3, nullptr);
+    r.router.setPadMode(engine::notes::PadMode::Play);
+    r.events.events.clear();
+    hit(4.0, 3);
+    rec = r.events.of(EngineEvent::Kind::RecordedHit);
+    REQUIRE(rec.size() == 1);
+    CHECK(rec[0].track == 3);
+    CHECK(rec[0].slice == -1);
 }
 
 TEST_CASE("seq.gate: a gated track pairs every On with an Off of its noteId LENGTH steps later", "[seq][gate]")

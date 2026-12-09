@@ -14,6 +14,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <vector>
@@ -84,6 +85,39 @@ TEST_CASE("a pitched hit on a sample track locks PITCH to what was heard (SEQ-04
     const auto* lock = bus.project().scenes[0].patterns[0].lock(0, 0, model::LockSlot::Pitch);
     REQUIRE(lock != nullptr);
     CHECK(lock->value == Catch::Approx(7.0));
+}
+
+TEST_CASE("a SLICE pad's hit locks SLICE to the slice it played; a hit that played none locks nothing")
+{
+    edit::CommandBus bus;
+    domain::Recorder rec(bus);
+    auto e = hit(0, 4, 100);
+    e.slice = 5;
+    CHECK(rec.onEvent(e, 0, 0));
+    CHECK(cell(bus, 0, 0, 0, 4).trig == model::Trig::Full);
+    const auto& pattern = bus.project().scenes[0].patterns[0];
+    const auto* lock = pattern.lock(4, 0, model::LockSlot::Slice);
+    REQUIRE(lock != nullptr);
+    CHECK(lock->value == 5.0);
+    CHECK(pattern.lock(4, 0, model::LockSlot::Pitch) == nullptr); // the pad was not pitched
+    CHECK(pattern.notes.empty());
+    // A PLAY pad's hit (the sample from its start), a SCALE pad's (its pitch only): no SLICE lock.
+    CHECK(rec.onEvent(hit(0, 6, 100), 0, 0));
+    e = hit(0, 8, 100);
+    e.pitched = true;
+    e.semitones = 3;
+    CHECK(rec.onEvent(e, 0, 0));
+    CHECK(pattern.cells[0][6].trig == model::Trig::Full);
+    CHECK(pattern.cells[0][8].trig == model::Trig::Full);
+    CHECK(pattern.lock(6, 0, model::LockSlot::Slice) == nullptr);
+    CHECK(pattern.lock(8, 0, model::LockSlot::Slice) == nullptr);
+    CHECK(pattern.lock(4, 0, model::LockSlot::Slice)->value == 5.0); // the others leave it
+    // Out of the slice range (0–63) the lock clamps.
+    e = hit(0, 10, 100);
+    e.slice = 99;
+    CHECK(rec.onEvent(e, 0, 0));
+    REQUIRE(pattern.lock(10, 0, model::LockSlot::Slice) != nullptr);
+    CHECK(pattern.lock(10, 0, model::LockSlot::Slice)->value == 63.0);
 }
 
 TEST_CASE("a pitched hit on a MIDI track writes nothing: its note (next) carries the pitch, the step stays clean")
@@ -336,4 +370,55 @@ TEST_CASE("end to end: REC + PLAY on a clean MIDI track, the pads record notes f
     CHECK(pattern.notes.size() >= 1);
     r.perf.stop();
     r.run(1);
+}
+
+TEST_CASE("end to end: REC + PLAY in SLICE pad mode, each pad's trigger replays its own slice")
+{
+    LiveRig r;
+    {
+        engine::scene::SceneImage im;
+        r.eng->installScene(im); // a sample track the way the app installs it (no notes of its own)
+    }
+    r.perf.setPadMode(domain::PadMode::Slice);
+    r.perf.setSelected(6); // the pads play track 7's slices
+    r.perf.toggleRecArm();
+    r.perf.play();
+    r.run(16); // the pre-count runs and completes
+    REQUIRE(r.eng->transport().playing());
+    r.perf.padPress(3, 100);
+    r.run(2);
+    r.perf.padRelease(3);
+    r.run(64); // more than a step at 120 BPM (43 blocks): the next pad lands on another step
+    r.perf.padPress(9, 100);
+    r.run(2);
+    r.perf.padRelease(9);
+    r.run(2);
+    const auto& pattern = r.bus.project().scenes[0].patterns[0];
+    std::vector<int> steps; // the recorded steps in the grid's order
+    for (int s = 0; s < core::kStepsPerPattern; ++s)
+        if (pattern.cells[6][static_cast<std::size_t>(s)].trig == model::Trig::Full)
+            steps.push_back(s);
+    REQUIRE(steps.size() == 2);
+    const auto sliceOf = [&pattern](int step) {
+        const auto* l = pattern.lock(step, 6, model::LockSlot::Slice);
+        return l == nullptr ? -1 : static_cast<int>(std::lround(l->value));
+    };
+    CHECK(sliceOf(steps[0]) == 3);
+    CHECK(sliceOf(steps[1]) == 9);
+    // The pads' lamps follow (Performer::stepPad): in SLICE mode a step's pad is the one its slice plays from.
+    CHECK(r.perf.stepPad(0, 0, 6, steps[0], domain::PadMode::Slice) == 3);
+    CHECK(r.perf.stepPad(0, 0, 6, steps[1], domain::PadMode::Slice) == 9);
+    CHECK(r.rec.recorded() == 2);
+    CHECK(pattern.notes.empty());
+    r.perf.stop();
+    r.run(1);
+    CHECK_FALSE(r.rec.passOpen());
+    // The pass is one undo step: both triggers and their slices go together.
+    CHECK(r.bus.undoLabel() == "RECORD");
+    REQUIRE(r.bus.undo());
+    for (const int s : steps)
+    {
+        CHECK(pattern.cells[6][static_cast<std::size_t>(s)].trig == model::Trig::Off);
+        CHECK(pattern.lock(s, 6, model::LockSlot::Slice) == nullptr);
+    }
 }

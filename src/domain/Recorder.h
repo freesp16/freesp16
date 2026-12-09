@@ -1,13 +1,14 @@
 // Dynamic recording into the document (plan §3 domain/Recording; v1 StepController's recording part, spec SEQ-013/041/
 // 046, EDT-U3): the engine's sequencer records while REC is armed and the transport runs, and reports each recorded
-// hit (EngineEvent::RecordedHit: track, step, velocity, micro-timing, a pitched hit's semitones) and each step ERASE
-// removed (ErasedStep). This class writes them into the current pattern as step edits, all of one recording pass in
-// one CommandGroup labelled "RECORD" — one undo step (EDT-U3), the one SHIFT + REC undoes (A p.23, p.89). The pass
-// closes when the transport stops or REC goes off (update()).
+// hit (EngineEvent::RecordedHit: track, step, velocity, micro-timing, a pitched hit's semitones, a SLICE pad's slice)
+// and each step ERASE removed (ErasedStep). This class writes them into the current pattern as step edits, all of one
+// recording pass in one CommandGroup labelled "RECORD" — one undo step (EDT-U3), the one SHIFT + REC undoes (A p.23,
+// p.89). The pass closes when the transport stops or REC goes off (update()).
 //
 //   RecordedHit   the step's cell: FULL, the hit's velocity, its offset (−23…+23 of 1/24 step); a pitched hit locks
 //                 PITCH to the track's pitch + the semitones played on a sample track, NOTE to NOTE 1 + the semitones
-//                 on a MIDI / AS-1 track (SEQ-041: the step replays what was heard)
+//                 on a MIDI / AS-1 track (SEQ-041: the step replays what was heard); a SLICE pad's hit locks SLICE to
+//                 the slice it played
 //   ErasedStep    the step's trigger is removed (its locks stay)
 //
 // Message thread only.

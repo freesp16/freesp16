@@ -1,7 +1,9 @@
 // midi/PortManager end to end on loopback ports (platform/shared LoopbackMidi): the writer threads send the engine's
 // messages at their deadlines, the reader threads parse and stamp them back into the hub, and the merge / THRU of
-// Appendix A.2 forwards input between ports (SysEx kept whole). Real threads and the real clock: the timing bounds are
-// loose (a loaded build machine), the order and the counts are exact.
+// Appendix A.2 forwards input between ports (SysEx kept whole). Real threads and the real clock: the order and the
+// counts are exact, and so is the writer's own rule on its own clock (a clock tick is never more than half its cadence
+// late: dropped, never bunched); the stamps of what went out are only bounded loosely (a build machine is not
+// real-time), and how many of its ticks the writer had to drop is the host's lateness, not a fault of the writer's.
 #include "core/Limits.h"
 #include "deck/base/threads/ThreadMap.h"
 #include "deck/os/Time.h"
@@ -11,6 +13,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 using engine::midi_rt::MidiHub;
@@ -66,8 +69,10 @@ TEST_CASE("ports: the engine's messages go out at their deadlines, in order, and
     a.nsPerFrame = 1.0e9 / core::kEngineRate;
     a.valid = true;
     hub.publishAnchor(a);
+    // A MIDI clock at 125 BPM (24 PPQN): a tick every 20 ms, and a note on each of its frames (its pitch is the
+    // tick's number). The loopback stamps each byte as the writer writes it.
     const int ticks = 24;
-    const auto step = static_cast<std::int64_t>(2 * core::kEngineRate / 100); // 20 ms: the writer's tick cadence
+    const auto step = static_cast<std::int64_t>(core::kEngineRate / 50);
     std::vector<std::int64_t> deadlines;
     for (int n = 0; n < ticks; ++n)
     {
@@ -78,36 +83,80 @@ TEST_CASE("ports: the engine's messages go out at their deadlines, in order, and
         e.bytes = {0xF8, 0, 0};
         REQUIRE(hub.pushOut(e));
         deadlines.push_back(a.deadlineNs(e));
-        if (n == ticks / 2)
-        {
-            e.size = 3;
-            e.bytes = {0x90, 60, 100};
-            REQUIRE(hub.pushOut(e)); // same frame: after the tick
-        }
+        e.size = 3;
+        e.bytes = {0x90, static_cast<std::uint8_t>(60 + n), 100};
+        REQUIRE(hub.pushOut(e)); // same frame: after the tick
     }
     hub.signalOut(0);
-    const auto got = collect(hub, 0, ticks + 1);
-    REQUIRE(got.size() == static_cast<std::size_t>(ticks + 1));
-    std::vector<std::int64_t> late;
-    for (std::size_t i = 0, n = 0; i < got.size(); ++i)
+    // Until the writer has decided every message — sent, or a tick dropped as stale, a count not known ahead — and
+    // the reader has delivered what was sent.
+    std::vector<MidiInEvent> got;
+    midi::PortStats st;
+    const std::int64_t until = base::os::monotonicNs() + 6000 * kMs;
+    while (base::os::monotonicNs() < until)
     {
-        if (got[i].bytes[0] == 0x90)
-        {
-            CHECK(got[i - 1].bytes[0] == 0xF8);
-            continue;
-        }
-        late.push_back(got[i].timeNs - deadlines[n++]);
+        for (MidiInEvent e; hub.popIn(0, e);)
+            got.push_back(e);
+        st = pm.stats(0);
+        if (st.written + st.staleClocks == 2 * static_cast<std::uint64_t>(ticks) && got.size() == st.written)
+            break;
+        base::os::sleepForNs(200'000);
     }
-    std::sort(late.begin(), late.end());
-    INFO("lateness: min " << late.front() << " ns, median " << late[late.size() / 2] << " ns, max " << late.back());
-    CHECK(late.front() >= -kMs / 5);     // never early
-    CHECK(late[late.size() / 2] < 5 * kMs); // usually on time (the unit's writer is real-time; here it shares the CPU)
-    CHECK(late.back() < 40 * kMs);        // even on a loaded machine
-    const auto st = pm.stats(0);
-    CHECK(st.written == static_cast<std::uint64_t>(ticks + 1));
-    CHECK(st.messagesIn == static_cast<std::uint64_t>(ticks + 1));
-    CHECK(st.staleClocks == 0);
-
+    // A build machine is not real-time (the VM of a container wakes a sleeping thread by milliseconds), and past
+    // half a cadence the writer drops its own tick by design (midi/Writer: a gap a follower can freewheel through,
+    // not a burst after a stall). So ticks may go missing — the exception: the clock must get through — while the
+    // notes go out however late the writer is. What comes back is the stream with some of its ticks missing: on
+    // each frame the clock tick if it went out, then that frame's note.
+    int sentTicks = 0;
+    std::int64_t best = 0, worst = 0;
+    bool first = true;
+    std::size_t at = 0;
+    for (int k = 0; k < ticks; ++k)
+    {
+        const auto onTime = [&](const MidiInEvent& e) {
+            const auto lateness = e.timeNs - deadlines[static_cast<std::size_t>(k)];
+            CHECK(lateness >= -kMs / 5); // never early
+            CHECK(lateness < 40 * kMs);  // even on a loaded machine
+            worst = std::max(worst, lateness);
+            best = first ? lateness : std::min(best, lateness);
+            first = false;
+        };
+        if (at < got.size() && got[at].bytes[0] == 0xF8)
+        {
+            onTime(got[at]);
+            ++sentTicks;
+            ++at;
+        }
+        REQUIRE(at < got.size());
+        CHECK(got[at].size == 3);
+        CHECK(got[at].bytes[0] == 0x90);
+        CHECK(got[at].bytes[1] == 60 + k);
+        CHECK(got[at].bytes[2] == 100);
+        onTime(got[at]);
+        ++at;
+    }
+    CHECK(at == got.size());
+    INFO("lateness of what went out: " << best << " … " << worst << " ns; ticks dropped " << st.staleClocks);
+    CHECK(st.staleClocks == static_cast<std::uint64_t>(ticks - sentTicks));
+    CHECK(st.staleClocks <= static_cast<std::uint64_t>(ticks / 4));
+    CHECK(st.messagesIn == st.written);
+    CHECK(st.inDropped == 0);
+    REQUIRE(got.size() == static_cast<std::size_t>(st.written));
+    // The rule itself, on the writer's own clock (the stamps are taken a moment after it read the clock, and a build
+    // machine can deschedule the thread in that moment). The writer learns the cadence from its ticks' deadlines and
+    // drops a tick past half of it; a tick and its frame's note are decided together, so a note out later than that
+    // means its tick was dropped (the tick, never the note).
+    std::int64_t leastHalf = std::numeric_limits<std::int64_t>::max(), mostHalf = 0;
+    for (std::size_t n = 1; n < deadlines.size(); ++n)
+    {
+        const auto half = (deadlines[n] - deadlines[n - 1]) / 2;
+        leastHalf = std::min(leastHalf, half);
+        mostHalf = std::max(mostHalf, half);
+    }
+    if (sentTicks == ticks)
+        CHECK(st.worstLatenessNs <= mostHalf);
+    else
+        CHECK(st.worstLatenessNs > leastHalf);
     pm.detach(0);
     CHECK(hub.outputMask() == 0u);
     CHECK_FALSE(pm.attached(0));
