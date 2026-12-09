@@ -447,7 +447,7 @@ TEST_CASE("fx.resonator: decays to about −60 dB in DECAY; noise at the longest
 {
     // C2, UNISON, DECAY 0.71 s, full brightness
     auto e = make<fx::Resonator>({noteV(36), chordV(0), 0.5f, 1.0f, 0.0f, 1.0f});
-    const double t60 = fx::Resonator::decaySec(0.5f);
+    const double t60 = static_cast<double>(fx::Resonator::decaySec(0.5f));
     Stereo in(static_cast<std::size_t>(1.0 * kFs)); // ≥ DECAY + the window
     in.l[0] = in.r[0] = 1.0f;
     const auto out = run(*e, in);

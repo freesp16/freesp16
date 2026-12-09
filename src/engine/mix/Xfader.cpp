@@ -52,7 +52,7 @@ float xfadeResQ(float knob) noexcept
 void Xfader::updateHp(int group) noexcept // RBJ high-pass, Q from RES (1/√2 = Butterworth, no peak); 0 Hz = off
 {
     hp_[group] = hpHz_[group] > 0.0f ? dsp::BiquadCoefs::design(dsp::BiquadCoefs::Type::HighPass, sampleRate_,
-                                                                 hpHz_[group], resQ_[group])
+                                                                 static_cast<double>(hpHz_[group]), static_cast<double>(resQ_[group]))
                                      : dsp::BiquadCoefs {};
 }
 

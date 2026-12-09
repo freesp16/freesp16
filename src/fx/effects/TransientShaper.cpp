@@ -98,8 +98,8 @@ void TransientShaper::targets(bool snap) noexcept
     if (v_[2] != lastV_[2])
     {
         lastV_[2] = v_[2];
-        const double t = timeMs(v_[2]);
-        const float fast = coefOf(kFastMs, fs_);
+        const double t = static_cast<double>(timeMs(v_[2]));
+        const float fast = coefOf(static_cast<double>(kFastMs), fs_);
         const float rel = coefOf(static_cast<double>(kReleaseTimes) * t, fs_);
         atk_[0] = fast; // A
         rel_[0] = rel;

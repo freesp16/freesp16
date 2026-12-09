@@ -140,7 +140,7 @@ void Resonator::targets(bool snap) noexcept
     if (v_[2] != lastV_[2])
     {
         lastV_[2] = v_[2];
-        decay_ = decaySec(v_[2]);
+        decay_ = static_cast<double>(decaySec(v_[2]));
         dirty_ = true;
     }
     if (v_[3] != lastV_[3])

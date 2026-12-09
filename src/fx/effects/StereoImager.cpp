@@ -125,7 +125,7 @@ void StereoImager::targets(bool snap) noexcept // control rate: only what change
         mono_ = hz > 0.0f;
         if (mono_)
         {
-            const auto c = dsp::BiquadCoefs::design(dsp::BiquadCoefs::Type::HighPass, fs_, hz, 0.70710678);
+            const auto c = dsp::BiquadCoefs::design(dsp::BiquadCoefs::Type::HighPass, fs_, static_cast<double>(hz), 0.70710678);
             hp1_.set(c);
             hp2_.set(c);
         }
@@ -136,7 +136,8 @@ void StereoImager::targets(bool snap) noexcept // control rate: only what change
         const float db = airDb(v_[3]);
         air_ = db > 0.0f;
         if (air_)
-            shelf_.set(dsp::BiquadCoefs::design(dsp::BiquadCoefs::Type::HighShelf, fs_, kAirHz, 0.70710678, db));
+            shelf_.set(dsp::BiquadCoefs::design(dsp::BiquadCoefs::Type::HighShelf, fs_, static_cast<double>(kAirHz),
+                                                0.70710678, static_cast<double>(db)));
     }
     if (v_[4] != lastV_[4])
     {

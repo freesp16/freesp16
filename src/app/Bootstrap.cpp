@@ -28,6 +28,7 @@
 #include "deck/os/Time.h"
 #include "deck/runtime/Loop.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -42,23 +43,39 @@ using deck::runtime::LoopOptions;
 
 namespace
 {
-// test_tone=<Hz>: a sine on MAIN L/R at −12 dBFS instead of the engine (a quick output check).
+// test_tone=<Hz>: a sine on MAIN L/R at −18 dBFS instead of the engine (a quick output check).
 class ToneClient final : public deck::audioio::Client
 {
 public:
     explicit ToneClient(double hz) noexcept : hz_(hz) {}
-    void prepare(double rate, int) override { step_ = 2.0 * 3.14159265358979 * hz_ / (rate > 0.0 ? rate : 44100.0); }
+    void prepare(double rate, int) override
+    {
+        const double r = rate > 0.0 ? rate : 44100.0;
+        step_ = 2.0 * 3.14159265358979 * hz_ / r;
+        fadeStep_ = static_cast<float>(1.0 / (0.02 * r)); // a 20 ms fade-in
+        phase_ = 0.0;
+        gain_ = 0.0f;
+    }
     void process(const deck::audioio::Block& b) noexcept override
     {
         for (int l = 0; l < b.numOut; ++l)
             if (float* o = b.out[l])
-                for (int i = 0; i < b.frames; ++i)
-                    o[i] = l < 2 ? 0.25f * static_cast<float>(std::sin(phase_ + step_ * i)) : 0.0f;
+                std::fill(o, o + b.frames, 0.0f);
+        for (int i = 0; i < b.frames; ++i)
+        {
+            gain_ = std::min(gain_ + fadeStep_, 1.0f);
+            const float v = kLevel * gain_ * static_cast<float>(std::sin(phase_ + step_ * i));
+            for (int l = 0; l < std::min(b.numOut, 2); ++l)
+                if (float* o = b.out[l])
+                    o[i] = v;
+        }
         phase_ = std::fmod(phase_ + step_ * b.frames, 2.0 * 3.14159265358979);
     }
 
 private:
+    static constexpr float kLevel = 0.125f; // −18 dBFS on MAIN, as deck's hal::TestTone
     double hz_, step_ = 0.0, phase_ = 0.0;
+    float fadeStep_ = 0.0f, gain_ = 0.0f;
 };
 
 base::LogLevel levelFrom(const std::string& name)

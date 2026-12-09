@@ -24,7 +24,13 @@ constexpr double kB[FreqShifter::kStages] = {0.4021921162426, 0.8561710882420, 0
 
 // The loop's block read, out of line with n unknown to it (as the Reverb calls it): with n = 64 propagated, GCC 13
 // -O3 (32-bit ARM) misjudges the Ring's scalar tail loop and fails the build with -Waggressive-loop-optimizations.
-[[gnu::noipa]] void readLoop(const dsp::reverb::Ring& ring, float a0, float da, float* out, int n) noexcept
+// Clang has no noipa (and no such propagation): plain noinline there.
+#if defined(__clang__)
+[[gnu::noinline]]
+#else
+[[gnu::noipa]]
+#endif
+void readLoop(const dsp::reverb::Ring& ring, float a0, float da, float* out, int n) noexcept
 {
     ring.readLerp<true>(a0, da, out, n);
 }
@@ -105,7 +111,7 @@ void FreqShifter::targets(bool snap) noexcept
     {
         lastV_[0] = v_[0];
         lastV_[3] = v_[3];
-        const double hz = shiftHz(v_[0]);
+        const double hz = static_cast<double>(shiftHz(v_[0]));
         const double perSample[2] = {hz / fs_, hz * (1.0 - 2.0 * static_cast<double>(percent(v_[3])) / 100.0) / fs_};
         for (int ch = 0; ch < 2; ++ch)
         {
