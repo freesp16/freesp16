@@ -15,6 +15,7 @@
 #pragma once
 
 #include "core/Types.h"
+#include "dsp/SampleBuffer.h"
 #include "engine/BlockContext.h"
 #include "params/Params.h"
 
@@ -155,7 +156,6 @@ enum class InstallKind : std::uint8_t
     Arrangement, // seq::ArrangementPlan
     FxInstance,  // fx::EffectBase prepared for (scene = FX slot, index = type), D7 (EngineBridge::prefetchFx)
     Instrument,  // sources::InstrumentSource of (scene, index = track): a PLUGIN track's instrument (plan §10.2)
-    Preview,     // voice::SampleBuffer for the BROWSE preview voice (LIB-011): a retained reference, null = stop
     FxPlugin,    // fxbank::FxPlugin of (scene, index = FX slot): a PLUGIN slot's hosted effect (plan §10.2)
 };
 
@@ -167,6 +167,15 @@ struct InstallMsg
     void (*destroy)(const void*) noexcept = nullptr; // frees `object` off the audio thread (null for samples)
 };
 
-using EngineMsg = std::variant<ParamMsg, LfoDestMsg, TransportCmd, SwitchMsg, FxMsg, ControlMsg, InstallMsg>;
+// The BROWSE preview's install (LIB-011): the retained buffer and the frame the sound starts at (the settled full
+// slice continues where the stab's second left off, never a restart of the already-heard part). Inline: no wrapper
+// to free on the audio thread.
+struct PreviewMsg
+{
+    const dsp::SampleBuffer* buffer = nullptr;
+    std::int64_t from = 0;
+};
+
+using EngineMsg = std::variant<ParamMsg, LfoDestMsg, TransportCmd, SwitchMsg, FxMsg, ControlMsg, InstallMsg, PreviewMsg>;
 static_assert(std::is_trivially_copyable_v<EngineMsg>);
 } // namespace engine::bridge

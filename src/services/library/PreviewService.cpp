@@ -5,6 +5,7 @@
 #include "services/library/Decoder.h"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <system_error>
 
@@ -99,7 +100,7 @@ void PreviewService::stop()
     sliced_ = false;
     playing_.clear();
     if (onPlay)
-        onPlay(nullptr);
+        onPlay(nullptr, 0);
 }
 
 void PreviewService::tick()
@@ -119,8 +120,8 @@ void PreviewService::tick()
     }
     if (full_ != nullptr && now() - stabAtMs_ >= kScrollSeconds * 1000.0)
     {
-        // The stab's second is over (or the clock says it should be): the full slice takes over from the file's 0.
-        publish(fullFile_, full_);
+        // The stab's second is over (or the clock says it should be): the full slice takes over where it left off.
+        publish(fullFile_, full_, continuationFrom(*full_));
         full_ = nullptr;
     }
     std::erase_if(owned_, [this](const dsp::SampleBuffer* b) {
@@ -131,13 +132,20 @@ void PreviewService::tick()
     });
 }
 
-void PreviewService::publish(const fs::path& file, const dsp::SampleBuffer* buffer)
+void PreviewService::publish(const fs::path& file, const dsp::SampleBuffer* buffer, const std::int64_t from)
 {
-    if (onPlay && onPlay(buffer))
+    if (onPlay && onPlay(buffer, from))
     {
         playing_ = file;
         stabAtMs_ = now();
     }
+}
+
+// The frames of `buffer` the stab's second covered: the settled slice continues from there, not from the file's 0
+// (a restart would play the first second twice — the double playback a long file's upgrade used to be).
+std::int64_t PreviewService::continuationFrom(const dsp::SampleBuffer& buffer) const noexcept
+{
+    return std::min(buffer.frames, static_cast<std::int64_t>(std::llround(buffer.sampleRate * kScrollSeconds)));
 }
 
 void PreviewService::start(const fs::path& file, const bool slice)
@@ -205,7 +213,9 @@ void PreviewService::start(const fs::path& file, const bool slice)
                 fullFile_ = file;
                 return;
             }
-            publish(file, buffer);
+            // A stab of this file was heard: the slice continues from the stab's end. A slow decode lands here after
+            // the stab's second is already over — the same continuation, only later.
+            publish(file, buffer, playing_ == file ? continuationFrom(*buffer) : 0);
         });
 }
 } // namespace services::library

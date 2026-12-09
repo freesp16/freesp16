@@ -42,6 +42,10 @@ public:
     void detach(); // before the engine goes: nothing reaches it any more
     // Once per UI frame: completed loads are delivered (and installed), unreferenced buffers beyond the cache freed.
     void frame();
+    // What the sync's sample hook does per (scene, track) on an install, as one whole-project call: the roots
+    // refreshed (the bundle), every slot synced to the model and every failed load tried again (a slot that failed
+    // holds its path: a plain sync skips it), the load errors logged. The caller pumps the loads (frame / drain).
+    void syncSlots(const model::Project& project);
     // The platform's volumes as BROWSE locations and sample roots (app/SampleVolumes: the internal disk, sticks).
     // When the list changed, the project's tracks whose sample was missing are loaded again. True when it changed.
     bool setVolumes(std::vector<services::library::Location> volumes, const model::Project* project);

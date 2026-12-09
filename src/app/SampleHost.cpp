@@ -52,8 +52,8 @@ void SampleHost::attach(EngineHost& engine)
                          s.value() + 1, t.value() + 1);
         installSlices(s.value(), t.value()); // the table follows the new frame count
     };
-    preview_->onPlay = [this](const dsp::SampleBuffer* b) {
-        return engine_ != nullptr && engine_->bridge().installPreview(b);
+    preview_->onPlay = [this](const dsp::SampleBuffer* b, std::int64_t from) {
+        return engine_ != nullptr && engine_->bridge().installPreview(b, from);
     };
     engine.sync().setSampleHook(
         [this](const model::Project& p, int scene, int track)
@@ -136,5 +136,21 @@ void SampleHost::frame()
     workers_->pump();
     preview_->tick();
     pool_->collect();
+}
+
+void SampleHost::syncSlots(const model::Project& project)
+{
+    auto roots = tracks_->roots();
+    roots.bundle = bundle_ ? bundle_() : std::filesystem::path {};
+    tracks_->setRoots(std::move(roots));
+    const auto logError = [](core::SceneIndex s, core::TrackIndex t, base::Result<lib::SampleHandle> r,
+                             const lib::LoadInfo&)
+    {
+        if (! r)
+            DECK_LOG_WARN("samples", "scene %d track %d: %s", s.value() + 1, t.value() + 1,
+                          r.error().message.c_str());
+    };
+    tracks_->syncAll(project, core::kEngineRate, logError);
+    tracks_->retryFailed(project, core::kEngineRate, logError); // a slot that failed holds its path: sync skips it
 }
 } // namespace app

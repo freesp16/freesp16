@@ -47,7 +47,7 @@ enum Setting : int
 constexpr int kSettings = 6; // … LOAD TO, INFO (read-only)
 constexpr std::array<std::string_view, kSettings> kKeys = {
     {"browse.filterType", "browse.sort", "browse.preview", "browse.previewVolume", "browse.loadTo", "browse.info"}};
-constexpr std::array<float, kSettings> kDefaults = {{0, 0, 1, 50, 0, 0}};
+constexpr std::array<float, kSettings> kDefaults = {{0, 0, 1, 25, 0, 0}}; // preview volume: quiet (a browse aid)
 constexpr std::string_view kFilterLabels[] = {"FOLDER", "TEXT"};
 constexpr std::string_view kSortLabels[] = {"A\xE2\x86\x92Z", "Z\xE2\x86\x92"
                                                               "A"};
@@ -615,6 +615,11 @@ void registerBrowse(UiRouter& r, Shared& sh)
     // The layer must outlive the router: the holder is kept alive by the router's own handlers.
     auto holder = std::make_shared<BrowseHolder>(sh);
     r.addValues(&holder->keys);
+    // The preview volume's default reaches the engine once, at startup: the voice's gain would otherwise stay full
+    // until the knob is first turned. PREVIEW VOLUME defaults quiet (25/127) — it is a browse aid.
+    if (sh.ctx.engine != nullptr)
+        sh.ctx.engine->bridge().control(engine::bridge::ControlId::PreviewGain,
+                                        static_cast<float>(kDefaults[3]) / 127.0f);
     auto part = holder->part;
     r.addFrame([holder](double) {});
     r.addView("browse", [part] { return static_cast<const void*>(part->fill()); });

@@ -1,5 +1,6 @@
 // The BROWSE preview voice (LIB-011): plays the SampleBuffer of the preview swap slot
-// once, from its first frame, added into BlockContext's aux pair (BlockBuffers::aux, post-master). A different
+// once, from its first frame (or from `from`: the settled full slice continues where the stab's second left off),
+// added into BlockContext's aux pair (BlockBuffers::aux, post-master). A different
 // buffer (or none) fades the current preview out over 2 ms and starts the new one; installing the same pointer again
 // changes nothing, so a finished preview stays silent until the next one is posted. Gain changes ramp over one
 // block. Real-time: noexcept, no allocation.
@@ -21,7 +22,7 @@ public:
     void prepare(double sampleRate); // message thread
 
     // ---- audio thread, block start ----
-    void install(const SampleBuffer*) noexcept;
+    void install(const SampleBuffer*, std::int64_t from = 0) noexcept; // from: the frame the sound starts at
     void stop() noexcept { fadeHead(head_, fadeFrames_); } // keep the installed identity until a new preview
     void setGain(float) noexcept; // linear, ramped over the next block
     void render(float* auxL, float* auxR) noexcept; // adds 64 frames
@@ -32,6 +33,7 @@ private:
     double engineRate_ = 44100.0;
     int fadeFrames_ = 88;
     const SampleBuffer* installed_ = nullptr; // identity only (the heads hold the references)
+    std::int64_t installedFrom_ = -1;         // the identity's start frame: an install at another one restarts there
     Head head_, fading_;
     float gain_ = 1.0f, target_ = 1.0f;
     alignas(16) float scratch_[2][kBlockFrames] {};

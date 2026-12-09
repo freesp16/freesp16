@@ -586,6 +586,26 @@ TEST_CASE("track area: SET SLICE over the loaded sample, the samples view and SE
     REQUIRE(a.bus.undo());
     CHECK(a.view<gui::screens::SliceView>("slices")->gridCount == 16);
 
+    // A pad hit reaches the view as the slice the pad stands for (SET SLICE selects it): pad n of AREA a is slice
+    // 16·a + n. The app's shell reports the pad and counts the hits (gui::UiState); without a shell none is reported.
+    CHECK(a.view<gui::screens::SliceView>("slices")->lastPadSlice == -1);
+    CHECK(a.view<gui::screens::SliceView>("slices")->padHits == 0);
+    MessageHost host;
+    a.ctx.host = &host;
+    host.ui.slicePad = 6;
+    host.ui.slicePadHits = 1;
+    v = a.view<gui::screens::SliceView>("slices");
+    REQUIRE(v != nullptr);
+    CHECK(v->padHits == 1);
+    CHECK(v->lastPadSlice == 6);
+    host.ui.slicePad = 15;
+    ++host.ui.slicePadHits;
+    CHECK(a.cmd("slice.setCount", 0, 8));
+    v = a.view<gui::screens::SliceView>("slices");
+    CHECK(v->padHits == 2);
+    CHECK(v->lastPadSlice == -1); // the pad has no slice
+    REQUIRE(a.bus.undo());
+
     const auto* ch = a.view<gui::popups::MidiChannelsView>("midi.outChannels");
     REQUIRE(ch != nullptr);
     CHECK(ch->out[3] == 4);
@@ -731,7 +751,7 @@ TEST_CASE("track area: BROWSE preferences are a parameter layer; TEXT search lis
     Area a(&samples);
     auto& values = a.router.values();
     REQUIRE(values.spec("browse.loadTo") != nullptr);
-    CHECK(values.get("browse.previewVolume", 0) == 50.0f);
+    CHECK(values.get("browse.previewVolume", 0) == 25.0f); // the default: quiet, a browse aid
     values.set("browse.loadTo", 0, 1.0f);
     CHECK(values.get("browse.loadTo", 0) == 1.0f);
     char text[32];

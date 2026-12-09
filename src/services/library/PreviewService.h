@@ -2,8 +2,9 @@
 // a focus on a file plays at once — a kDebounceMs debounce merely merges fast scrolling into one detent. What is
 // decoded first is only the first kScrollSeconds, quick enough to land inside one scroll detent, so every file stabs
 // even on a fast scroll; when the focus settles for kSettleMs the full first 30 s are decoded, and it replaces the
-// stab exactly when the stab has played through its second — the full slice starts at the file's 0, so the two meet
-// seamlessly and the upgrade is never a restart (a file shorter than the slice is whole already, no upgrade). Or the
+// stab exactly when the stab has played through its second — the full slice continues from the stab's end, so the
+// two meet seamlessly and the upgrade is never a restart of what was already heard (a file shorter than the slice is
+// whole already, no upgrade). Or the
 // pool's buffer is used when the file is resident at the engine rate. Either way the buffer goes to `onPlay`, which
 // the composition root wires to the engine's preview slot (engine/voice/PreviewVoice; installing it starts one
 // playback, fading the previous one out).
@@ -56,12 +57,15 @@ public:
     const std::filesystem::path& playing() const noexcept { return playing_; } // last file handed to onPlay
     std::size_t ownedBuffers() const noexcept { return owned_.size(); }
 
-    std::function<bool(const dsp::SampleBuffer*)> onPlay; // nullptr = stop the preview
-    std::function<void(const base::Error&)> onError;      // a file that cannot be previewed
+    // nullptr = stop the preview; `from` = the frame the sound starts at (the settled slice continues where the
+    // stab's second left off, never a restart of what was already heard)
+    std::function<bool(const dsp::SampleBuffer*, std::int64_t from)> onPlay;
+    std::function<void(const base::Error&)> onError; // a file that cannot be previewed
 
 private:
     void start(const std::filesystem::path&, bool slice); // slice: the kScrollSeconds stab, else the full kMaxSeconds
-    void publish(const std::filesystem::path&, const dsp::SampleBuffer*);
+    void publish(const std::filesystem::path&, const dsp::SampleBuffer*, std::int64_t from = 0);
+    std::int64_t continuationFrom(const dsp::SampleBuffer&) const noexcept; // the frames the stab played through
     double now() const;
     void supersede() noexcept;
     void dropFull() noexcept;

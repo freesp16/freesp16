@@ -24,16 +24,18 @@ fs::path writeSample(const fs::path& file, std::int64_t frames, double hz)
 struct PreviewSlot
 {
     ~PreviewSlot() { dsp::release(installed); }
-    bool play(const dsp::SampleBuffer* b)
+    bool play(const dsp::SampleBuffer* b, std::int64_t from = 0)
     {
         if (! accept && b != nullptr)
             return false;
         dsp::retain(b);
         dsp::release(std::exchange(installed, b));
+        lastFrom = from;
         ++plays;
         return true;
     }
     const dsp::SampleBuffer* installed = nullptr;
+    std::int64_t lastFrom = -1; // the frame the last play started at (the upgrade continues, it never restarts)
     int plays = 0;
     bool accept = true;
 };
@@ -48,7 +50,7 @@ struct Fixture
     PreviewService preview {pool, workers, 44100, [this] { return now; }};
     Fixture()
     {
-        preview.onPlay = [this](const dsp::SampleBuffer* b) { return engine.play(b); };
+        preview.onPlay = [this](const dsp::SampleBuffer* b, std::int64_t from) { return engine.play(b, from); };
     }
     ~Fixture()
     {
@@ -97,6 +99,7 @@ TEST_CASE("lib.preview: a focus stabs at once, fast scrolling still plays, settl
     f.preview.tick();
     f.workers.drain();
     REQUIRE(f.engine.installed->frames == 44100);
+    CHECK(f.engine.lastFrom == 0); // the stab starts at the file's 0
     f.now = 800; // 265 ms after the focus: settled, the full decodes but waits for the stab's end
     f.preview.tick();
     f.workers.drain();
@@ -105,6 +108,7 @@ TEST_CASE("lib.preview: a focus stabs at once, fast scrolling still plays, settl
     f.preview.tick();
     f.workers.drain();
     REQUIRE(f.engine.installed->frames == 44100 * 30);
+    CHECK(f.engine.lastFrom == 44100); // it continues from the stab's end: the first second is not played again
     f.preview.tick();
     f.workers.drain();
     CHECK(f.engine.plays == 4);
@@ -116,6 +120,35 @@ TEST_CASE("lib.preview: a focus stabs at once, fast scrolling still plays, settl
     CHECK(f.preview.playing().empty());
     f.preview.tick();
     CHECK(f.preview.ownedBuffers() == 0); // the full slice the engine let go of is freed too
+}
+
+TEST_CASE("lib.preview: a settle that lands after the stab's second continues from it, not from the file's 0",
+          "[library][preview]")
+{
+    // The unit's decodes are slower than the stab's second: the settled slice's completion arrives after the stab
+    // played its second through — it publishes at once and continues from the stab's end (a 4–8 s loop played its
+    // first second again before: the double playback).
+    Fixture f;
+    const auto a = writeSample(f.tmp / "a.wav", 44100 * 40, 100); // 40 s: the stab, then the settled 30 s
+
+    f.preview.focus(a);
+    f.now = 100;
+    f.preview.tick();
+    f.workers.drain();
+    REQUIRE(f.engine.plays == 1);
+    REQUIRE(f.engine.installed->frames == 44100);
+    CHECK(f.engine.lastFrom == 0);
+
+    f.now = 800; // settled: the full slice's decode starts (the stab's second runs to 100 + 1000)
+    f.preview.tick();
+    f.now = 1700; // the decode lands after the stab's second is over
+    f.workers.drain();
+    REQUIRE(f.engine.plays == 2);
+    CHECK(f.engine.installed->frames == 44100 * 30);
+    CHECK(f.engine.lastFrom == 44100); // from the stab's end: the first second is not played again
+
+    f.preview.stop();
+    CHECK(f.engine.installed == nullptr);
 }
 
 TEST_CASE("lib.preview: a fast scroll keeps sounding — a decode in flight is not cancelled, the newest lands",

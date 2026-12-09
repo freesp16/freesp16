@@ -275,7 +275,7 @@ std::unique_ptr<PopupWidget> makeBrowseSetting(const PopupSpec& s, ScreenHost& h
     SettingRow volume;
     volume.label = "PREVIEW VOLUME";
     volume.spec = h.values().spec("browse.previewVolume");
-    volume.value = volume.spec != nullptr ? h.values().get("browse.previewVolume", 0) : 50.0f;
+    volume.value = volume.spec != nullptr ? h.values().get("browse.previewVolume", 0) : 25.0f;
     volume.disabled = volume.spec == nullptr;
     req.rows.push_back(std::move(volume));
     req.onCommit = [&h](int row, int, float value)

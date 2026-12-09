@@ -60,6 +60,19 @@ TEST_CASE("engine: a preview buffer plays through the bridge into MAIN, stops on
     REQUIRE(bridge->control(engine::bridge::ControlId::PreviewGain, 0.25f));
     run(*e, 2);
     CHECK(run(*e, 8) < loud * 0.5f);
+    // The settled slice continues from its offset: the frames before `from` are skipped (never a restart of the
+    // already-heard part). A file whose first half is silence: an install from its middle sounds at once.
+    auto* half = dsp::allocateSampleBuffer(44100, 1, 44100.0);
+    float* hc = dsp::writableChannel(half, 0);
+    for (int i = 0; i < 44100; ++i)
+        hc[i] = i < 22050 ? 0.0f : 0.5f;
+    REQUIRE(bridge->installPreview(half, 22050)); // from half a second in: the file's silent head is skipped
+    CHECK(run(*e, 4) > 0.1f);                     // the continuation sounds at once
+    CHECK(run(*e, 341) > 0.1f);                   // the slice plays through its remainder
+    CHECK(run(*e, 8) < 1e-6f);                    // the file's end: done, no restart from the file's 0
+    bridge->collect();
+    CHECK(half->refs.load() == 0);
+    dsp::freeSampleBuffer(half);
     REQUIRE(bridge->installPreview(nullptr));
     run(*e, 4); // the 2 ms fade
     CHECK(run(*e, 4) < 1e-6f);

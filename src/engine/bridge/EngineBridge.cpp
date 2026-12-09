@@ -24,6 +24,7 @@ void destroyEffect(const void* p) noexcept
 {
     delete static_cast<const ::fx::EffectBase*>(p); // rt-ok: message thread (collect)
 }
+
 } // namespace
 
 EngineBridge::EngineBridge(Engine& engine) noexcept : engine_(engine)
@@ -101,11 +102,11 @@ bool EngineBridge::installSample(int scene, int track, const dsp::SampleBuffer* 
     return installRaw(InstallKind::Sample, scene, track, buffer, nullptr);
 }
 
-bool EngineBridge::installPreview(const dsp::SampleBuffer* buffer) noexcept
+bool EngineBridge::installPreview(const dsp::SampleBuffer* buffer, const std::int64_t from) noexcept
 {
     if (buffer != nullptr)
         dsp::retain(buffer);
-    return installRaw(InstallKind::Preview, 0, 0, buffer, nullptr);
+    return post(EngineMsg {PreviewMsg {buffer, from}});
 }
 
 std::size_t EngineBridge::collect() // rt-ok: message thread
@@ -176,13 +177,18 @@ void EngineBridge::freeMsg(const EngineMsg& m) noexcept
 {
     if (const auto* i = std::get_if<InstallMsg>(&m))
     {
-        if (i->kind == InstallKind::Sample || i->kind == InstallKind::Preview)
+        if (i->kind == InstallKind::Sample)
         {
             if (i->object != nullptr)
                 dsp::release(static_cast<const dsp::SampleBuffer*>(i->object));
         }
         else if (i->object != nullptr && i->destroy != nullptr)
             i->destroy(i->object);
+    }
+    else if (const auto* p = std::get_if<PreviewMsg>(&m))
+    {
+        if (p->buffer != nullptr)
+            dsp::release(p->buffer); // the poster's reference, never handed to the engine
     }
 }
 
@@ -281,6 +287,12 @@ bool EngineBridge::apply(Engine& e, const EngineMsg& m) noexcept
                 applyFx(e, f);
                 return true;
             },
+            [&](const PreviewMsg& p) noexcept {
+                e.preview().install(p.buffer, p.from); // the voice's head takes its own reference
+                if (p.buffer != nullptr)
+                    dsp::release(p.buffer); // the poster's (RT-safe: the pool frees at refs 0 off the audio thread)
+                return true;
+            },
             [&](const ControlMsg& c) noexcept {
                 applyControl(e, c);
                 return true;
@@ -342,14 +354,6 @@ bool EngineBridge::applyInstall(Engine& e, const InstallMsg& m) noexcept
             }
             e.setSample(s, i, static_cast<const dsp::SampleBuffer*>(m.object)); // adopts the poster's reference
             return true;
-        case InstallKind::Preview:
-        {
-            const auto* buf = static_cast<const dsp::SampleBuffer*>(m.object);
-            e.preview().install(buf); // the voice's head takes its own reference
-            if (buf != nullptr)
-                dsp::release(buf); // the poster's (RT-safe: the pool frees at refs 0 off the audio thread)
-            return true;
-        }
         case InstallKind::SliceMap:
         {
             if (! validScene(s) || i < 0 || i >= kTracks)
@@ -474,16 +478,36 @@ void EngineBridge::applyControl(Engine& e, const ControlMsg& m) noexcept
         case ControlId::FxQuirkProfile: e.fx().setQuirkProfile(static_cast<std::uint32_t>(v)); break;
         case ControlId::FxMeteredSlot: e.fx().setMeteredSlot(v); break;
         case ControlId::FxRestartLfos: e.fx().setRestartLfosOnPlay(m.flag); break;
-        case ControlId::RibbonMode: e.ribbon().setMode(static_cast<mod::RibbonMode>(v)); break;
+        case ControlId::RibbonMode:
+            e.ribbon().setMode(static_cast<mod::RibbonMode>(v));
+            // USER 2: XY FX plays the strip beside the ribbon's own USER 2 set (X and Y along the diagonal). A finger
+            // the ribbon has on it is handed over; one XY FX has itself (its STRIP switch was on) stays, the ribbon
+            // never having seen it. Leaving USER 2, XY FX lets go (its STRIP switch on, it keeps the strip).
+            if (e.ribbon().mode() == mod::RibbonMode::User2)
+            {
+                if (e.ribbon().contact())
+                    e.xyFx().onStrip(e.ribbon().position(), true);
+            }
+            else if (! e.xyFx().stripEnabled())
+                e.xyFx().onStrip(0, false);
+            break;
         case ControlId::RibbonHold: e.ribbon().setHold(m.flag); break;
         case ControlId::RibbonApplyTo: e.ribbon().setApplyTo(static_cast<mod::RibbonApplyTo>(v)); break;
         case ControlId::RibbonStrip:
             if (e.xfader().stripEnabled()) // XFADER plays the strip instead of the ribbon (first: it wins over XY FX)
+            {
                 e.xfader().onStrip(v, m.flag);
-            else if (e.xyFx().stripEnabled()) // XY FX plays the strip instead of the ribbon
-                e.xyFx().onStrip(v, m.flag);
+            }
             else
-                e.ribbon().onStrip(v, m.flag);
+            {
+                // USER 2: XY FX plays the strip beside the ribbon's USER 2 set. Its STRIP switch on in another mode:
+                // XY FX plays the strip instead of the ribbon.
+                const bool user2 = e.ribbon().mode() == mod::RibbonMode::User2, xy = e.xyFx().stripEnabled();
+                if (user2 || xy)
+                    e.xyFx().onStrip(v, m.flag);
+                if (user2 || ! xy)
+                    e.ribbon().onStrip(v, m.flag);
+            }
             break;
         case ControlId::RibbonItemTarget:
         case ControlId::RibbonItemRange:

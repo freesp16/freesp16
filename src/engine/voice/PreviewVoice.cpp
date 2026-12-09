@@ -1,5 +1,6 @@
 #include "engine/voice/PreviewVoice.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace engine::voice
@@ -18,14 +19,17 @@ void PreviewVoice::prepare(double sampleRate)
     endHead(head_);
     endHead(fading_);
     installed_ = nullptr;
+    installedFrom_ = -1;
     gain_ = target_;
 }
 
-void PreviewVoice::install(const SampleBuffer* buffer) noexcept
+void PreviewVoice::install(const SampleBuffer* buffer, const std::int64_t from) noexcept
 {
-    if (buffer == installed_)
-        return;
+    const std::int64_t clean = from < 0 ? 0 : from;
+    if (buffer == installed_ && clean == installedFrom_)
+        return; // the same playback, already running (or already silent)
     installed_ = buffer;
+    installedFrom_ = buffer == nullptr ? -1 : clean;
     if (head_.active)
     {
         endHead(fading_);
@@ -35,10 +39,13 @@ void PreviewVoice::install(const SampleBuffer* buffer) noexcept
     }
     if (buffer == nullptr || buffer->frames <= 0)
         return;
+    const std::int64_t start = std::min(clean, buffer->frames);
+    if (start >= buffer->frames)
+        return; // the stab already played the file through: the slice adds nothing (never a restart)
     const double rate = buffer->sampleRate > 0.0 ? buffer->sampleRate / engineRate_ : 1.0; // 1 after LIB resampled
     Fixed step = kernels::toFixed(rate);
     step = step < 1 ? 1 : step;
-    beginHead(head_, buffer, Region {0, 0, buffer->frames, false, false}, step, InterpolatorKind::Hermite4);
+    beginHead(head_, buffer, Region {start, 0, buffer->frames - start, false, false}, step, InterpolatorKind::Hermite4);
 }
 
 void PreviewVoice::setGain(float g) noexcept { target_ = g < 0.0f ? 0.0f : g; }

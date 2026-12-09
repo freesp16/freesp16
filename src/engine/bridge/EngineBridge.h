@@ -80,8 +80,9 @@ public:
     bool installRaw(InstallKind kind, int scene, int index, const void* object, void (*destroy)(const void*) noexcept) noexcept;
     // A sample for (scene, track): retained here, adopted by the engine (null = clear the slot).
     bool installSample(int scene, int track, const dsp::SampleBuffer* buffer) noexcept;
-    // The BROWSE preview (LIB-011): plays `buffer` once from its start (retained here; null = fade out and stop).
-    bool installPreview(const dsp::SampleBuffer* buffer) noexcept;
+    // The BROWSE preview (LIB-011): plays `buffer` once, from `from` frames in (the settled full slice continues
+    // where the stab's second left off; null = fade out and stop). Retained here.
+    bool installPreview(const dsp::SampleBuffer* buffer, std::int64_t from = 0) noexcept;
     // Frees what the engine retired ≥ 2 blocks ago (and services the FX instances, D7). Returns the number freed.
     std::size_t collect();
     // D7: an instance of `type` for FX `slot` unless the slot holds one or one is on its way. False = not sent.
